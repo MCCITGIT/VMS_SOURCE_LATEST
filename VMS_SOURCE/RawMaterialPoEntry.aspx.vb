@@ -28,7 +28,10 @@ Partial Class RawMaterialPoEntry
     Private Const TemplateRowFreightGst As Integer = 5
     Private Const TemplateRowLineHeader As Integer = 7
     Private Const TemplateLineRows As Integer = 200
-    Private Const TemplateProductHeader As String = "Product *"
+    'Modified-by MUKESH BHAGAT on 01-12-2026 : the column lists raw materials, so the template says "Raw Material *".
+    'Templates downloaded before this change still say "Product *" - the upload accepts both (TemplateOldProductHeader).
+    Private Const TemplateProductHeader As String = "Raw Material *"
+    Private Const TemplateOldProductHeader As String = "Product *"
     Private Const TemplateGstHeader As String = "GST % *"
     Private Const TemplateMaxErrorsShown As Integer = 10
 
@@ -184,7 +187,7 @@ Partial Class RawMaterialPoEntry
         End If
 
         If String.IsNullOrWhiteSpace(productCode) OrElse String.IsNullOrWhiteSpace(productText) Then
-            SetFieldError(txtProductSearch, valProduct, "Please select a product.")
+            SetFieldError(txtProductSearch, valProduct, "Please select a raw material.")
             Return
         End If
 
@@ -295,7 +298,7 @@ Partial Class RawMaterialPoEntry
 
         Dim items As DataTable = GetPoItems()
         If items.Rows.Count = 0 Then
-            SetGridError("Please add at least one product.")
+            SetGridError("Please add at least one raw material.")
             Return
         End If
 
@@ -314,7 +317,7 @@ Partial Class RawMaterialPoEntry
 
         For Each row As DataRow In items.Rows
             If IsDBNull(row("Gst")) Then
-                SetGridError("Please select GST for every product.")
+                SetGridError("Please select GST for every raw material.")
                 Return
             End If
 
@@ -430,7 +433,8 @@ Partial Class RawMaterialPoEntry
         End Try
 
         If sheet Is Nothing OrElse
-           Not String.Equals(GetCellText(sheet, TemplateRowLineHeader, 0), TemplateProductHeader, StringComparison.OrdinalIgnoreCase) OrElse
+           (Not String.Equals(GetCellText(sheet, TemplateRowLineHeader, 0), TemplateProductHeader, StringComparison.OrdinalIgnoreCase) AndAlso
+            Not String.Equals(GetCellText(sheet, TemplateRowLineHeader, 0), TemplateOldProductHeader, StringComparison.OrdinalIgnoreCase)) OrElse
            Not String.Equals(GetCellText(sheet, TemplateRowLineHeader, 4), TemplateGstHeader, StringComparison.OrdinalIgnoreCase) Then
             ShowUploadMessage("This file is not the current Raw Material PO template. Please download the template, fill it and upload it again.", True)
             Return
@@ -512,7 +516,7 @@ Partial Class RawMaterialPoEntry
             Dim rowValid As Boolean = True
 
             If productCode = "" Then
-                errors.Add("Row " & excelRow & ": " & If(productText = "", "Product is required.", "Product '" & productText & "' was not found."))
+                errors.Add("Row " & excelRow & ": " & If(productText = "", "Raw material is required.", "Raw material '" & productText & "' was not found."))
                 rowValid = False
             End If
             If Not TryParseAmount(qtyText, qty) OrElse qty <= 0D Then
@@ -541,7 +545,7 @@ Partial Class RawMaterialPoEntry
         Next
 
         If errors.Count = 0 AndAlso items.Rows.Count = 0 Then
-            errors.Add("Please add at least one product line in the template.")
+            errors.Add("Please add at least one raw material line in the template.")
         End If
 
         If errors.Count > 0 Then
@@ -580,7 +584,7 @@ Partial Class RawMaterialPoEntry
         hdnRefPoNo.Value = refPoNo
         'lblRefPoNo.Text = If(refPoNo = "", String.Empty, "PO No: " & HttpUtility.HtmlEncode(refPoNo))
 
-        ShowUploadMessage("Template loaded with " & items.Rows.Count & " product line(s). Please review the details and click Submit.", False)
+        ShowUploadMessage("Template loaded with " & items.Rows.Count & " raw material line(s). Please review the details and click Submit.", False)
     End Sub
 
     Private Sub ShowUploadMessage(ByVal message As String, ByVal isError As Boolean)
@@ -644,7 +648,7 @@ Partial Class RawMaterialPoEntry
 
         GetOrCreateCell(sheet, 0, 0).SetCellValue("Raw Material PO Entry - Upload Template")
         GetOrCreateCell(sheet, 0, 0).CellStyle = titleStyle
-        GetOrCreateCell(sheet, 1, 0).SetCellValue("Fill the yellow cells, save the file and upload it on the Raw Material PO Entry page. Fields marked * are mandatory. Leave PO No blank to use the system generated PO No. GST % is required on every product line. Freight GST % is optional.")
+        GetOrCreateCell(sheet, 1, 0).SetCellValue("Fill the yellow cells, save the file and upload it on the Raw Material PO Entry page. Fields marked * are mandatory. Leave PO No blank to use the system generated PO No. GST % is required on every raw material line. Freight GST % is optional.")
 
         Dim headerLabels As String() = {"PO No (Optional)", "Supplier *", "Freight *", "Freight GST % (Optional)"}
         Dim headerRows As Integer() = {TemplateRowPoNo, TemplateRowSupplier, TemplateRowFreight, TemplateRowFreightGst}
@@ -655,7 +659,7 @@ Partial Class RawMaterialPoEntry
             GetOrCreateCell(sheet, headerRows(i), 1).CellStyle = If(headerRows(i) = TemplateRowPoNo, textInputStyle, inputStyle)
         Next
 
-        Dim lineHeaders As String() = {TemplateProductHeader, "Product Code", "Quantity *", "Rate *", TemplateGstHeader}
+        Dim lineHeaders As String() = {TemplateProductHeader, "Raw Material Code", "Quantity *", "Rate *", TemplateGstHeader}
         For col As Integer = 0 To lineHeaders.Length - 1
             Dim headerCell As ICell = GetOrCreateCell(sheet, TemplateRowLineHeader, col)
             headerCell.SetCellValue(lineHeaders(col))
@@ -686,7 +690,7 @@ Partial Class RawMaterialPoEntry
         If products.Rows.Count > 0 Then
             AddListName(workbook, "ProductList", "A", products.Rows.Count)
             AddValidation(sheet, dvHelper, DVConstraint.CreateFormulaListConstraint("ProductList"),
-                          firstLineRow, lastLineRow, 0, "Invalid Product", "Please select a product from the list.")
+                          firstLineRow, lastLineRow, 0, "Invalid Raw Material", "Please select a raw material from the list.")
         End If
         If supplierCount > 0 Then
             AddListName(workbook, "SupplierList", "D", supplierCount)

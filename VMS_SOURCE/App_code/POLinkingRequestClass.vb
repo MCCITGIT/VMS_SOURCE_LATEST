@@ -720,7 +720,9 @@ Public Class POLinkingRequestClass
             'sqlParams(5).Direction = ParameterDirection.Input
             'sqlParams(5).Value = pageSize
 
-            DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[payment_reconciliation_dashboard_dtls]", CommandType.StoredProcedure, sqlParams)
+            'Modified-by MUKESH BHAGAT on 01-12-2026 : new version. GRN Not Done and Manual GRN
+            'counts match release id and depot. Roll-back = use "[dbo].[payment_reconciliation_dashboard_dtls]" again.
+            DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[payment_reconciliation_dashboard_dtls_vr1]", CommandType.StoredProcedure, sqlParams)
             Return DS
 
         Catch ex As Exception
@@ -765,7 +767,9 @@ Public Class POLinkingRequestClass
 
             sqlParams(3) = DespatchTypeParam(despatchType)
 
-            DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[get_grn_not_done_details]", CommandType.StoredProcedure, sqlParams)
+            'Modified-by MUKESH BHAGAT on 01-12-2026 : new version. A depot stays on this list until
+            'that same depot has a GRN. Roll-back = use "[dbo].[get_grn_not_done_details]" again.
+            DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[get_grn_not_done_details_vr1]", CommandType.StoredProcedure, sqlParams)
             Return DS
 
         Catch ex As Exception
@@ -810,7 +814,9 @@ Public Class POLinkingRequestClass
 
             sqlParams(3) = DespatchTypeParam(despatchType)
 
-            DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[get_manual_grn_details]", CommandType.StoredProcedure, sqlParams)
+            'Modified-by MUKESH BHAGAT on 01-12-2026 : new version. A release row is hidden only when
+            'a challan exists for that same depot. Roll-back = use "[dbo].[get_manual_grn_details]" again.
+            DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[get_manual_grn_details_vr1]", CommandType.StoredProcedure, sqlParams)
             Return DS
 
         Catch ex As Exception
@@ -857,9 +863,11 @@ Public Class POLinkingRequestClass
             'invoices (invoice_amount - amount_paid = 0), the same rule as the dashboard tile count and
             'the Excel report. The old SP listed every release with a GRN, so GRN-done-but-unpaid rows
             'showed under Paid. Roll-back = use "[dbo].[get_inv_payment_details]" again.
+            'Modified-by MUKESH BHAGAT on 01-12-2026 : _vr2. Paid and cancelled rows take the GRN for
+            'that depot only. Roll-back = use "[dbo].[get_inv_payment_details_vr1]" again.
             sqlParams(3) = DespatchTypeParam(despatchType)
 
-            DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[get_inv_payment_details_vr1]", CommandType.StoredProcedure, sqlParams)
+            DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[get_inv_payment_details_vr2]", CommandType.StoredProcedure, sqlParams)
             Return DS
 
         Catch ex As Exception
@@ -904,7 +912,9 @@ Public Class POLinkingRequestClass
 
             sqlParams(3) = DespatchTypeParam(despatchType)
 
-            DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[get_dispatched_details]", CommandType.StoredProcedure, sqlParams)
+            'Modified-by MUKESH BHAGAT on 01-12-2026 : new version. GRN number and GRN date are shown
+            'only for that challan's depot. Roll-back = use "[dbo].[get_dispatched_details]" again.
+            DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[get_dispatched_details_vr1]", CommandType.StoredProcedure, sqlParams)
             Return DS
 
         Catch ex As Exception
