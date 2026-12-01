@@ -264,11 +264,12 @@
                     </div>
                     <div class="col-md-2">
                         <div class="form-group">
-                            <label class="form-control-label">Product:<span id="spanProduct" class="mandatory p-vendor-select">*</span></label>
+                            <%-- Modified-by MUKESH BHAGAT on 01-12-2026 : the list is raw materials (MAN... codes, SP GetRawmaterial), so the labels say Raw Material instead of Product --%>
+                            <label class="form-control-label">Raw Material:<span id="spanProduct" class="mandatory p-vendor-select">*</span></label>
                             <div class="input-group product-search-group">
-                                <asp:textbox id="txtProductSearch" clientidmode="Static" cssclass="form-control" tabindex="4" runat="server" autocomplete="Off" placeholder="Enter Product" onkeyup="clearProductSelection();"></asp:textbox>
+                                <asp:textbox id="txtProductSearch" clientidmode="Static" cssclass="form-control" tabindex="4" runat="server" autocomplete="Off" placeholder="Enter Raw Material" onkeyup="clearProductSelection();"></asp:textbox>
                                 <div class="input-group-append">
-                                    <button type="button" class="btn btn-outline-secondary product-reset-btn" onclick="resetProductField(); return false;" title="Reset SKU"><i class="fas fa-sync-alt fa-xs"></i></button>
+                                    <button type="button" class="btn btn-outline-secondary product-reset-btn" onclick="resetProductField(); return false;" title="Reset Raw Material"><i class="fas fa-sync-alt fa-xs"></i></button>
                                 </div>
                             </div>
                             <asp:hiddenfield id="hdnProductCode" clientidmode="Static" runat="server" />
@@ -349,7 +350,7 @@
                 <div class="mst-panel-header-left">
                     <span class="mst-panel-icon"><i class="fas fa-list"></i></span>
                     <div>
-                        <h5 class="mst-panel-title">Product List</h5>
+                        <h5 class="mst-panel-title">Raw Material List</h5>
                     </div>
                 </div>
             </div>
@@ -373,8 +374,8 @@
 
                                     <Columns>
                                         <%--<asp:BoundField DataField="VendorName" HeaderText="Vendor" />--%>
-                                        <asp:BoundField DataField="ProductCode" HeaderText="Product Code" />
-                                        <asp:BoundField DataField="ProductName" HeaderText="Product" />
+                                        <asp:BoundField DataField="ProductCode" HeaderText="Raw Material Code" />
+                                        <asp:BoundField DataField="ProductName" HeaderText="Raw Material" />
                                         <asp:BoundField DataField="Qty" HeaderText="Qty" DataFormatString="{0:N2}" />
                                         <asp:BoundField DataField="Rate" HeaderText="Rate" DataFormatString="{0:N2}" />
                                         <asp:BoundField DataField="Gst" HeaderText="GST %" DataFormatString="{0:0.##}" />
@@ -535,7 +536,7 @@
             }
 
             if (!poGridHasItems()) {
-                setPoGridError("Please add at least one product.");
+                setPoGridError("Please add at least one raw material.");
                 return false;
             }
 
