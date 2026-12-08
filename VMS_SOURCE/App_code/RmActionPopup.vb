@@ -11,7 +11,7 @@ Public Module RmActionPopup
             Return
         End If
 
-        Dim safeMessage As String = text.Replace("\", "\\").Replace("'", "\'").Replace(ControlChars.Cr, " ").Replace(ControlChars.Lf, " ")
+        Dim safeMessage As String = text.Replace("\", "\\").Replace("'", "\'").Replace(ControlChars.Cr, "").Replace(ControlChars.Lf, "\n")      ' 03-12-2026: keep line breaks (shown as lines in the redesigned popup)
         Dim successFlag As String = If(isSuccess, "true", "false")
         Dim redirectJs As String = "null"
         If Not String.IsNullOrWhiteSpace(redirectUrl) Then
