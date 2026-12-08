@@ -12,6 +12,7 @@ Partial Class FormulationMstrList
 
         If Not IsPostBack Then
             BindDropdown()
+            ddlView.SelectedValue = If(IsUnitUser(), StandardView, "NEGOTIATION")      ' 04-12-2026: vendor opens on the standards to price; HO on what is pending / rejected (needs HO action)
             ' 28-10-2026: the "Material Dept Rate Review" menu opens this list as ?view=MATERIAL = formulations awaiting the comparison
             If String.Equals(Request.QueryString("view"), "MATERIAL", StringComparison.OrdinalIgnoreCase) Then
                 If ddlView.Items.FindByValue(MaterialView) Is Nothing Then ddlView.Items.Insert(0, New ListItem("Awaiting Material Dept comparison", MaterialView))
@@ -40,9 +41,58 @@ Partial Class FormulationMstrList
 
     Private Const StandardView As String = "STANDARD"
 
+    ''' <summary>04-12-2026: plain words for the status of the vendor's own formulation of a standard.</summary>
+    Protected Function OwnStatusText(ByVal status As Object) As String
+        Select Case Convert.ToString(status).Trim().ToUpperInvariant()
+            Case "" : Return "Not yet priced"
+            Case "PENDING" : Return "Submitted - waiting for HO"
+            Case "PENDING_MATERIAL" : Return "With HO (under review)"
+            Case "PENDING_HO" : Return "Waiting for HO decision"
+            Case "PENDING_VENDOR" : Return "HO revised the rate - your reply needed"
+            Case "REJECTED" : Return "Rejected by HO - resubmit"
+            Case "APPROVED" : Return "Approved - in force"
+            Case "SCHEDULED" : Return "Approved - starts on its effective date"
+            Case Else : Return "You have one (" & Convert.ToString(status).Trim() & ")"
+        End Select
+    End Function
+
+    ''' <summary>The action of a standard row. A vendor who already has a formulation of it opens THAT one (a second one must never be started: it would replace the pending one).</summary>
+    Protected Function StdActionCommand(ByVal vendorSfId As Object) As String
+        Return If(IsUnitUser() AndAlso ParseId(vendorSfId) > 0, "OpenOwn", "OpenStd")
+    End Function
+
+    Protected Function StdActionArg(ByVal ssfId As Object, ByVal vendorSfId As Object) As String
+        Return If(IsUnitUser() AndAlso ParseId(vendorSfId) > 0, Convert.ToString(ParseId(vendorSfId)), Convert.ToString(ssfId))
+    End Function
+
+    Protected Function StdActionText(ByVal vendorStatus As Object) As String
+        If Not IsUnitUser() Then Return "Open"
+        Select Case Convert.ToString(vendorStatus).Trim().ToUpperInvariant()
+            Case "" : Return "Enter rates"
+            Case "PENDING_VENDOR" : Return "Respond"
+            Case "REJECTED" : Return "Open / resubmit"
+            Case Else : Return "View"
+        End Select
+    End Function
+
+    Protected Function StdActionIcon(ByVal vendorStatus As Object) As String
+        If Not IsUnitUser() Then Return "fa fa-eye"
+        Select Case Convert.ToString(vendorStatus).Trim().ToUpperInvariant()
+            Case "" : Return "fa fa-pen"
+            Case "PENDING_VENDOR", "REJECTED" : Return "fa fa-reply"
+            Case Else : Return "fa fa-eye"
+        End Select
+    End Function
+
+    Private Shared Function ParseId(ByVal o As Object) As Integer
+        Dim i As Integer = 0
+        If o IsNot Nothing AndAlso Not IsDBNull(o) Then Integer.TryParse(Convert.ToString(o), i)
+        Return i
+    End Function
+
     ''' <summary>"Vendors priced" cell of the Standard view: HO sees how many vendors already have a formulation of it; a vendor sees whether it has one.</summary>
-    Protected Function StandardUsageText(ByVal vendorsUsed As Object, ByVal vendorHas As Object) As String
-        If IsUnitUser() Then Return If(Convert.ToString(vendorHas) = "Y", "You have one", "Not yet priced")
+    Protected Function StandardUsageText(ByVal vendorsUsed As Object, ByVal vendorStatus As Object) As String
+        If IsUnitUser() Then Return OwnStatusText(vendorStatus)
         Return Convert.ToString(vendorsUsed)
     End Function
 
@@ -51,8 +101,20 @@ Partial Class FormulationMstrList
         tr1.Visible = False : trStd.Visible = True
         Dim vendorCode As String = If(IsUnitUser(), Convert.ToString(userInfo.userBranchEntity).Trim(), "")
         Dim ds As DataSet = New OPC_VendorClass().ListStdFormulations(ddlBrand.SelectedValue, hdnProductCode.Value, vendorCode)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then
+            Dim tb As DataTable = ds.Tables(0)
+            If Not tb.Columns.Contains("vendor_sf_id") Then tb.Columns.Add("vendor_sf_id", GetType(Integer))
+            If Not tb.Columns.Contains("vendor_sf_status") Then tb.Columns.Add("vendor_sf_status", GetType(String))
+            If vendorCode <> "" Then
+                Dim own As DataTable = New OPC_VendorClass().GetVendorCurrentPerStandard(vendorCode)
+                For Each r As DataRow In tb.Rows
+                    Dim m() As DataRow = own.Select("brand_code = '" & Convert.ToString(r("ssf_brand_code")).Replace("'", "''") & "' AND product_code = '" & Convert.ToString(r("ssf_product_code")).Replace("'", "''") & "' AND shade_code = '" & Convert.ToString(r("ssf_shade_code")).Replace("'", "''") & "'")
+                    If m.Length > 0 Then r("vendor_sf_id") = Convert.ToInt32(m(0)("sf_id")) : r("vendor_sf_status") = Convert.ToString(m(0)("sf_status")).Trim()
+                Next
+            End If
+        End If
         RmGridHelper.BindPaged(gvStandardList, ds)
-        lblStdSub.Text = If(IsUnitUser(), "Standards inside your Vendor Scope. Click 'Enter rates': the raw materials and percentages arrive locked, you enter your prices and packaging.",
+        lblStdSub.Text = If(IsUnitUser(), "Standards inside your Vendor Scope. Click 'Enter rates' to price one: the raw materials and percentages arrive locked, you enter your prices and packaging. A standard you have already priced opens your own formulation instead.",
                                           "The raw materials and percentages HO defined, one row per brand / product / shade. Open one to change it - saving creates a new version.")
     End Sub
 
@@ -62,6 +124,11 @@ Partial Class FormulationMstrList
     End Sub
 
     Protected Sub gvStandardList_RowCommand(sender As Object, e As GridViewCommandEventArgs) Handles gvStandardList.RowCommand
+        If e.CommandName = "OpenOwn" Then
+            Dim own As Integer = 0
+            If Integer.TryParse(Convert.ToString(e.CommandArgument), own) AndAlso own > 0 Then Response.Redirect("Product_Formulation.aspx?id=" & own, False) : Context.ApplicationInstance.CompleteRequest()
+            Exit Sub
+        End If
         If e.CommandName <> "OpenStd" Then Exit Sub
         Dim id As Integer = 0
         If Not Integer.TryParse(Convert.ToString(e.CommandArgument), id) OrElse id <= 0 Then Exit Sub
