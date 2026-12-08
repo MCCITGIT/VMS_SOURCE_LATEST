@@ -103,8 +103,13 @@ Partial Class OpcBrandProductLinking
 
         ddlProduct.Items.Clear()
         If ds IsNot Nothing AndAlso ds.Tables.Count > 0 AndAlso ds.Tables(0) IsNot Nothing AndAlso ds.Tables(0).Rows.Count > 0 Then
-            ddlProduct.DataSource = ds.Tables(0)
-            ddlProduct.DataTextField = "prd_name"
+            Dim prdTbl As DataTable = ds.Tables(0).Copy()
+            prdTbl.Columns.Add("prd_label", GetType(String))      ' 04-12-2026: show the 6 character code with the name
+            For Each pr As DataRow In prdTbl.Rows
+                pr("prd_label") = Convert.ToString(pr("prd_code")).Trim() & " - " & Convert.ToString(pr("prd_name")).Trim()
+            Next
+            ddlProduct.DataSource = prdTbl
+            ddlProduct.DataTextField = "prd_label"
             ddlProduct.DataValueField = "prd_code"
             ddlProduct.DataBind()
         End If
@@ -199,7 +204,7 @@ Partial Class OpcBrandProductLinking
             Dim row As DataRow = dt.NewRow()
             row("BrandId") = brandId
             row("BrandName") = ddlBrand.SelectedItem.Text
-            row("ProductName") = item.Text
+            row("ProductName") = If(item.Text.StartsWith(item.Value.Trim() & " - "), item.Text.Substring(item.Value.Trim().Length + 3), item.Text)      ' grid keeps the plain name (the code has its own column)
             row("PrdCode") = prdCode
             row("PrdSbl") = ProductVertical
             dt.Rows.Add(row)
