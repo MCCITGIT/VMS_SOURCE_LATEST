@@ -26,6 +26,12 @@ Partial Class Formulation_Rate_Revision_List
         Return userInfo.userGroupCodeEntity = Constant.UserFormAccess.UNIT
     End Function
 
+    ''' <summary>03-12-2026: HO side (HO groups + SYSADMIN) answers the vendors' rate change requests.</summary>
+    Protected Function IsHoSide() As Boolean
+        Dim g As String = Convert.ToString(userInfo.userGroupCodeEntity)
+        Return g = Constant.UserFormAccess.HO OrElse g = Constant.UserFormAccess.HOMARKETING OrElse g = Constant.UserFormAccess.HOACCOUNTS OrElse g = Constant.UserFormAccess.SYSADMIN
+    End Function
+
     Private Function OwnUnitCode() As String
         Return Convert.ToString(userInfo.userBranchEntity).Trim()
     End Function
@@ -50,6 +56,8 @@ Partial Class Formulation_Rate_Revision_List
             End If
             ddlVendor.Enabled = False
             colVendorFilter.Visible = False
+            btnAdd.ToolTip = "Request a rate change from HO"
+            lblReqSub.Text = "Your requests to HO and HO's answers"
         End If
     End Sub
 
@@ -59,6 +67,8 @@ Partial Class Formulation_Rate_Revision_List
             Dim vendorCode As String = If(IsUnitUser(), OwnUnitCode(), ddlVendor.SelectedValue)
             Dim ds As DataSet = obj.GetFormulationRateRevisionList(vendorCode)
             RmGridHelper.BindPaged(gvFormulation, ds)
+            ' 03-12-2026: the vendor's rate change requests (vendor: own only; HO: all or the picked vendor)
+            RmGridHelper.BindPaged(gvRequests, obj.GetRateChangeRequestList(vendorCode))
         Catch ex As Exception
             Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
             Response.Redirect("~/ExceptionPage.aspx")

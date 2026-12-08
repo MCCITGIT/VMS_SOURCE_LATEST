@@ -1136,10 +1136,11 @@ Public Class OPC_VendorClass
 
     End Function
 
-    Function ApproveFormulationRateRevision(ByVal sfIds As DataTable, Optional ByVal userId As String = "") As Integer
+    ''' <summary>HO opens the formulations for a rate revision. 03-12-2026 MUKESH BHAGAT: the remark is mandatory (stored on the release, shown to the vendor).</summary>
+    Function ApproveFormulationRateRevision(ByVal sfIds As DataTable, Optional ByVal userId As String = "", Optional ByVal remarks As String = "") As Integer
         Dim sqlConn As SqlConnection = Nothing
         Dim outputCode As Integer = 0
-        Dim sqlParams(1) As SqlParameter
+        Dim sqlParams(2) As SqlParameter
 
         Try
             If sfIds Is Nothing OrElse sfIds.Rows.Count = 0 Then
@@ -1156,6 +1157,7 @@ Public Class OPC_VendorClass
             sqlParams(0).Value = sfIds
 
             sqlParams(1) = New SqlParameter("@user_id", SqlDbType.VarChar, 50) With {.Value = If(String.IsNullOrWhiteSpace(userId), CObj(DBNull.Value), userId.Trim())}
+            sqlParams(2) = New SqlParameter("@remarks", SqlDbType.VarChar, 1000) With {.Value = If(String.IsNullOrWhiteSpace(remarks), CObj(DBNull.Value), remarks.Trim())}
 
             Dim sqlCmd As New SqlCommand()
             sqlCmd.Connection = sqlConn
@@ -1173,6 +1175,46 @@ Public Class OPC_VendorClass
 
         Return outputCode
     End Function
+
+#Region "rate change request (vendor -> HO)  03-12-2026 MUKESH BHAGAT"
+    ''' <summary>Pending / answered requests of a vendor (vendor user: always its own unit), HO: all or one vendor. status "" = all.</summary>
+    Public Function GetRateChangeRequestList(ByVal vendorCode As String, Optional ByVal status As String = "") As DataSet
+        Dim sqlParams(1) As SqlParameter
+        sqlParams(0) = New SqlParameter("@vendor_code", SqlDbType.VarChar, 50) With {.Value = If(String.IsNullOrWhiteSpace(vendorCode), CObj(DBNull.Value), vendorCode.Trim())}
+        sqlParams(1) = New SqlParameter("@status", SqlDbType.VarChar, 12) With {.Value = If(String.IsNullOrWhiteSpace(status), CObj(DBNull.Value), status.Trim())}
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_rate_change_request_list]", Data.CommandType.StoredProcedure, sqlParams)
+    End Function
+
+    ''' <summary>Vendor asks HO to open the selected formulations for a rate revision. Throws the procedure's message when a rule fails.</summary>
+    Public Sub SaveRateChangeRequest(ByVal sfIds As DataTable, ByVal remarks As String, ByVal userId As String, ByVal vendorCode As String)
+        RunRateChangeProc("[dbo].[opc_sku_rate_change_request_save]", sfIds, remarks, userId, vendorCode)
+    End Sub
+
+    ''' <summary>HO declines the pending request(s) of the selected formulations (remark mandatory). Throws the procedure's message when a rule fails.</summary>
+    Public Sub DeclineRateChangeRequest(ByVal sfIds As DataTable, ByVal remarks As String, ByVal userId As String)
+        RunRateChangeProc("[dbo].[opc_sku_rate_change_request_decline]", sfIds, remarks, userId, Nothing)
+    End Sub
+
+    Private Sub RunRateChangeProc(ByVal procName As String, ByVal sfIds As DataTable, ByVal remarks As String, ByVal userId As String, ByVal vendorCode As String)
+        If sfIds Is Nothing OrElse sfIds.Rows.Count = 0 Then Throw New ApplicationException("Select at least one formulation.")
+        Dim sqlConn As SqlConnection = Nothing
+        Try
+            sqlConn = DBFactory.GetHelper.OpenConnection()
+            Dim sqlCmd As New SqlCommand()
+            sqlCmd.Connection = sqlConn
+            sqlCmd.CommandType = CommandType.StoredProcedure
+            sqlCmd.CommandText = procName
+            Dim p As New SqlParameter("@sf_ids", SqlDbType.Structured) With {.TypeName = "dbo.tbl_opc_rate_revision_sf", .Value = sfIds}
+            sqlCmd.Parameters.Add(p)
+            sqlCmd.Parameters.Add(New SqlParameter("@remarks", SqlDbType.VarChar, 1000) With {.Value = If(remarks Is Nothing, "", remarks.Trim())})
+            sqlCmd.Parameters.Add(New SqlParameter("@user_id", SqlDbType.VarChar, 50) With {.Value = If(String.IsNullOrWhiteSpace(userId), CObj(DBNull.Value), userId.Trim())})
+            If vendorCode IsNot Nothing Then sqlCmd.Parameters.Add(New SqlParameter("@vendor_code", SqlDbType.VarChar, 50) With {.Value = vendorCode.Trim()})
+            sqlCmd.ExecuteNonQuery()
+        Finally
+            If sqlConn IsNot Nothing Then sqlConn.Close()
+        End Try
+    End Sub
+#End Region
 
     'Function GetRawMaterial_Requesteditt(ByVal vendor_id As String, ByVal rawmat_vendorcode As String) As DataSet
     '    Dim DS As System.Data.DataSet
@@ -1422,7 +1464,7 @@ Public Class OPC_VendorClass
     Function SaveSkuFormulation(ByVal brandCode As String, ByVal vendorCode As String, ByVal productCode As String, ByVal remarks As String,
                                 ByVal dtl As DataTable, ByVal packs As DataTable, ByVal lines As DataTable, ByVal userId As String,
                                 Optional ByVal role As String = "VENDOR", Optional ByVal hoRemarks As String = "", Optional ByVal lossPct As Decimal = 0D, Optional ByVal supplierCode As String = "",
-                                Optional ByVal freightRate As Decimal = 0D) As SkuFormulationSaveResult
+                                Optional ByVal freightRate As Decimal = 0D, Optional ByVal discountRate As Decimal = 0D) As SkuFormulationSaveResult
         Dim result As New SkuFormulationSaveResult()
         Dim sqlConn As SqlConnection = Nothing
         Try
@@ -1442,6 +1484,7 @@ Public Class OPC_VendorClass
             sqlCmd.Parameters.Add("@loss_pct", SqlDbType.Decimal).Value = lossPct      ' process loss %, added to the SKU price (19-Oct-2026)
             sqlCmd.Parameters.Add("@supplier_code", SqlDbType.VarChar, 50).Value = If(String.IsNullOrWhiteSpace(supplierCode), CObj(DBNull.Value), supplierCode.Trim())      ' raw-material supplier (19-Oct-2026)
             Dim pFreight As SqlParameter = sqlCmd.Parameters.Add("@freight_rate", SqlDbType.Decimal) : pFreight.Precision = 18 : pFreight.Scale = 4 : pFreight.Value = freightRate      ' Rs per kg / litre, common to every pack (02-Nov-2026)
+            Dim pDisc As SqlParameter = sqlCmd.Parameters.Add("@discount_rate", SqlDbType.Decimal) : pDisc.Precision = 18 : pDisc.Scale = 4 : pDisc.Value = discountRate      ' Rs per kg / litre deducted (07-Dec-2026)
             Using dr As SqlDataReader = sqlCmd.ExecuteReader()
                 If dr.Read() Then
                     result.Status = If(IsDBNull(dr("Status")), 0, Convert.ToInt32(dr("Status")))
@@ -1514,6 +1557,14 @@ Public Class OPC_VendorClass
     End Function
 
     ''' <summary>[opc_sku_std_formulation_list] the "Standard formulations" view of the Product Formulation list. vendorCode (vendor login) limits it to its Vendor Scope.</summary>
+    ''' <summary>04-12-2026: the vendor's own newest formulation of every standard (brand, product, shade) with its status.</summary>
+    Function GetVendorCurrentPerStandard(ByVal vendorCode As String) As DataTable
+        Dim p() As SqlParameter = {ScopeParam("@vendor_code", vendorCode)}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_std_formulation_vendor_current]", CommandType.StoredProcedure, p)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then Return ds.Tables(0)
+        Return New DataTable()
+    End Function
+
     Function ListStdFormulations(ByVal brandCode As String, ByVal productCode As String, ByVal vendorCode As String) As DataSet
         Dim p() As SqlParameter = {ScopeParam("@brand_code", brandCode), ScopeParam("@product_code", productCode), ScopeParam("@vendor_code", vendorCode)}
         Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_std_formulation_list]", CommandType.StoredProcedure, p)
@@ -2144,6 +2195,20 @@ Public Class OPC_VendorClass
         Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_packaging_item_list]", CommandType.StoredProcedure)
     End Function
 
+    ' ---- 03-12-2026 (MUKESH BHAGAT): optional supplier per raw material line ----
+    Sub SetFormulationLineSuppliers(ByVal sfId As Integer, ByVal lines As DataTable)
+        Dim pl As New SqlParameter("@lines", SqlDbType.Structured) With {.TypeName = "dbo.tbl_opc_sku_line_supplier", .Value = lines}
+        Dim p() As SqlParameter = {New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}, pl}
+        DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_set_line_suppliers]", CommandType.StoredProcedure, p)
+    End Sub
+
+    Function GetFormulationLineSuppliers(ByVal sfId As Integer) As DataTable
+        Dim p() As SqlParameter = {New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_get_line_suppliers]", CommandType.StoredProcedure, p)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then Return ds.Tables(0)
+        Return New DataTable()
+    End Function
+
     Sub SetFormulationShade(ByVal sfId As Integer, ByVal shadeCode As String)
         Dim p() As SqlParameter = {New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}, ScopeParam("@shade_code", shadeCode)}
         DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_shade_set]", CommandType.StoredProcedure, p)
@@ -2166,6 +2231,37 @@ Public Class OPC_VendorClass
     End Function
 
     ''' <summary>[opc_sku_formulation_forward] HO sends the latest PENDING revision to the Material Dept. Returns ok + message.</summary>
+    ' ---- 04-12-2026 (MUKESH BHAGAT): HO chooses which Material Dept person gets the formulation ----
+    Function GetFormulationMaterialUsers() As DataTable
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_material_users]", CommandType.StoredProcedure)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then Return ds.Tables(0)
+        Return New DataTable()
+    End Function
+
+    Function ForwardSkuFormulationTo(ByVal sfId As Integer, ByVal userId As String, ByVal toUserId As String, ByRef message As String, ByRef toMail As String, ByRef toName As String) As Boolean
+        Dim p() As SqlParameter = {New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}, ScopeParam("@user_id", userId), ScopeParam("@to_user_id", toUserId)}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_material_forward_to]", CommandType.StoredProcedure, p)
+        toMail = "" : toName = ""
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 AndAlso ds.Tables(0).Rows.Count > 0 Then
+            message = Convert.ToString(ds.Tables(0).Rows(0)("Message"))
+            toMail = Convert.ToString(ds.Tables(0).Rows(0)("ToMail")).Trim()
+            toName = Convert.ToString(ds.Tables(0).Rows(0)("ToName")).Trim()
+            Return Convert.ToInt32(ds.Tables(0).Rows(0)("Status")) = 1
+        End If
+        message = "No response from server." : Return False
+    End Function
+
+    Function GetFormulationMaterialAssigned(ByVal sfId As Integer) As DataSet
+        Dim p() As SqlParameter = {New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}}
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_material_assigned]", CommandType.StoredProcedure, p)
+    End Function
+
+    ' 07-12-2026 MUKESH BHAGAT: rates of the last approved release, shown beside a revision
+    Function GetFormulationLastApproved(ByVal sfId As Integer) As DataSet
+        Dim p() As SqlParameter = {New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}}
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_last_approved]", CommandType.StoredProcedure, p)
+    End Function
+
     Function ForwardSkuFormulation(ByVal sfId As Integer, ByVal userId As String, ByRef message As String) As Boolean
         Dim p() As SqlParameter = {New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}, ScopeParam("@user_id", userId)}
         Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_forward]", CommandType.StoredProcedure, p)

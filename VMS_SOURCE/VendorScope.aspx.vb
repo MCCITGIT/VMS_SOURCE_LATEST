@@ -7,10 +7,12 @@ Imports System.Collections.Generic
 '                                        searchable (select2) dropdowns, product autocomplete.
 ' Modified-by MUKESH BHAGAT 19-10-2026: packs are declared SHADE-WISE - one row per shade with its own pack list, so
 '                                        Product_Formulation can offer exactly the packs of the shade that is picked.
+' Modified-by MUKESH BHAGAT 08-12-2026: vendor U25 is hidden on this page (dropdown and list); its data is not touched.
 ' HO declares what each FG vendor makes: vertical > product > shades (none ticked = all) > packs per shade (none = all).
 Partial Class VendorScope
     Inherits System.Web.UI.Page
     Dim userInfo As VMSUserEntity = New VMSUserEntity()
+    Private Const HiddenVendor As String = "U25"  ' not shown on this page
     Private Const NoShade As String = ""          ' shd_code of the single row shown for a product without shades
 
     ''' <summary>HO groups and SYSADMIN only (same rule as the HO side of Product_Formulation). Vendors never open this page.</summary>
@@ -73,6 +75,8 @@ Partial Class VendorScope
             ddlVendor.DataValueField = "unit_code"
             ddlVendor.DataBind()
         End If
+        Dim hidden As ListItem = ddlVendor.Items.FindByValue(HiddenVendor)
+        If hidden IsNot Nothing Then ddlVendor.Items.Remove(hidden)
         ddlVendor.Items.Insert(0, New ListItem(Constant.Common.Selec, String.Empty, True))
     End Sub
 
@@ -171,6 +175,11 @@ Partial Class VendorScope
     Private Sub BindGrid()
         ' always every vendor: changing the vendor in the form must not empty or reload anything
         Dim ds As DataSet = New OPC_VendorClass().GetScopeList("", "Y")
+        If HasRows(ds) Then
+            For Each r As DataRow In ds.Tables(0).Select("vs_vendor_code = '" & HiddenVendor & "'")
+                ds.Tables(0).Rows.Remove(r)
+            Next
+        End If
         gvScope.DataSource = If(HasRows(ds), ds.Tables(0), Nothing)
         gvScope.DataBind()
         litListSub.Text = If(HasRows(ds), ds.Tables(0).Rows.Count & " active scope(s) across all vendors. Edit opens one in the form above.", "No scope declared yet.")
