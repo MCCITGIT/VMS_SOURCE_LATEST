@@ -124,7 +124,7 @@
                             <asp:BoundField DataField="product_name" HeaderText="SKU" />
                             <asp:BoundField DataField="version_text" HeaderText="Release / Revision" ItemStyle-Width="11%" ItemStyle-HorizontalAlign="Center" />
                             <asp:TemplateField HeaderText="Status">
-                                <ItemTemplate><span class='pra-badge pra-<%# Eval("sf_status") %>'><%# Eval("sf_status") %></span></ItemTemplate>
+                                <ItemTemplate><span class='pra-badge pra-<%# Eval("sf_status") %>'><%# If(Eval("sf_status").ToString() = "SUPERSEDED", "EARLIER OFFER", Eval("sf_status").ToString()) %></span></ItemTemplate>
                                 <ItemStyle HorizontalAlign="Center" Width="8%" />
                             </asp:TemplateField>
                             <asp:TemplateField HeaderText="SKU price (&#8377;)">
