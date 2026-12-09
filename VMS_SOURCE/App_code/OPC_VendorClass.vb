@@ -75,6 +75,31 @@ Public Class OPC_VendorClass
         End Try
         Return MsgID
     End Function
+    ''' <summary>09-12-2026 MUKESH BHAGAT: a user may keep a second mail id in user_profile as "main,extra" (users themselves are joined with ';').
+    ''' One mail goes out: the main id of every user stays in To, the extra ids go to CC (no duplicates).</summary>
+    Public Shared Sub SplitExtraToCc(ByRef toAddr As String, ByRef ccAddr As String)
+        If String.IsNullOrWhiteSpace(toAddr) OrElse toAddr.IndexOf(","c) < 0 Then Exit Sub
+        Dim toList As New List(Of String)(), ccList As New List(Of String)()
+        For Each token As String In toAddr.Split(New Char() {";"c}, StringSplitOptions.RemoveEmptyEntries)
+            Dim parts() As String = token.Split(New Char() {","c}, StringSplitOptions.RemoveEmptyEntries)
+            For i As Integer = 0 To parts.Length - 1
+                Dim a As String = parts(i).Trim()
+                If a = "" Then Continue For
+                If i = 0 Then
+                    If Not toList.Contains(a, StringComparer.OrdinalIgnoreCase) Then toList.Add(a)
+                ElseIf Not ccList.Contains(a, StringComparer.OrdinalIgnoreCase) Then
+                    ccList.Add(a)
+                End If
+            Next
+        Next
+        For Each a As String In If(String.IsNullOrWhiteSpace(ccAddr), New String() {}, ccAddr.Split(New Char() {";"c, ","c}, StringSplitOptions.RemoveEmptyEntries))
+            If Not ccList.Contains(a.Trim(), StringComparer.OrdinalIgnoreCase) Then ccList.Add(a.Trim())
+        Next
+        ccList.RemoveAll(Function(x) toList.Contains(x, StringComparer.OrdinalIgnoreCase))
+        toAddr = String.Join(";", toList.ToArray())
+        ccAddr = String.Join(";", ccList.ToArray())
+    End Sub
+
     Function GetBrandMasterList() As DataSet
         Dim DS As System.Data.DataSet
         DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_get_brand_master_list]", Data.CommandType.StoredProcedure)
