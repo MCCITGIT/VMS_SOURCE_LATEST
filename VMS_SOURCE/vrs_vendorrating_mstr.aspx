@@ -9,6 +9,12 @@
 
     <script type="text/javascript" src="Scripts/ValidateLegalScore.js"></script>
 
+    <style>
+        .cardChart img {
+            width: 100% !important;
+        }
+    </style>
+
     <div class="breadcrumbs">
         <div class="leftFung">
             <a href="Home.aspx" title="Home"><i class="fas fa-home"></i></a>
