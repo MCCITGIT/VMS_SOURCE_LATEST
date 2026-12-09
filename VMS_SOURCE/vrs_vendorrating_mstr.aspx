@@ -9,6 +9,12 @@
 
     <script type="text/javascript" src="Scripts/ValidateLegalScore.js"></script>
 
+    <style>
+        .cardChart img {
+            width: 100% !important;
+        }
+    </style>
+
     <div class="breadcrumbs">
         <div class="leftFung">
             <a href="Home.aspx" title="Home"><i class="fas fa-home"></i></a>
@@ -38,7 +44,7 @@
                     </div>
                 </div>
 
-                <div class="col-md-2">
+                <div class="col-md-2" runat="server" id="divSearchType">
                     <div class="form-group">
                         <label class="form-control-label">Search Type:</label>
                         <asp:DropDownList ID="ddlType" CssClass="form-control select2" runat="server" AutoPostBack="true" OnSelectedIndexChanged="ddlType_SelectedIndexChanged">
@@ -1777,7 +1783,7 @@
     <%--LY TY Details Popup--%>
     <asp:HiddenField ID="HiddenField6" runat="server" />
     <asp:ModalPopupExtender ID="mpLYTyDetails" runat="server"
-        PopupControlID="Panel5" TargetControlID="hdnOk">
+        PopupControlID="Panel5" TargetControlID="HiddenField6">
     </asp:ModalPopupExtender>
     <asp:Panel ID="Panel5" runat="server" CssClass="modal-popup">
         <div class="modal-content-custom">

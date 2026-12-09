@@ -42,13 +42,18 @@
         .pra-matrix tr.pra-total td { background: #eaf0f4; font-weight: 700; }
         .pra-matrix tr.pra-section td { background: #dde7ee; font-weight: 700; color: #375973; text-align: left; }
         .pra-hdr-sub { font-size: 10.5px; font-weight: 400; opacity: .9; display: block; }
-        .pra-who { display: inline-block; margin: 4px 0 2px; padding: 2px 10px; border-radius: 12px; font-size: 11.5px; font-weight: 700; color: #fff; border: 1px solid rgba(255,255,255,.6); letter-spacing: .2px; }
+        /* 08-12-2026 MUKESH BHAGAT: the user badge stands out on every header colour */
+        .pra-who { display: inline-block; margin: 6px 0 5px; padding: 3px 14px; border-radius: 12px; font-size: 12.5px; font-weight: 700; color: #fff; box-shadow: 0 0 0 2px #fff, 0 2px 5px rgba(0,0,0,.45); letter-spacing: .2px; }
         .pra-who small { font-size: 9.5px; font-weight: 700; opacity: .85; }
         .pra-who-vendor { background: #0d6efd; }       /* vendor / unit user */
         .pra-who-ho { background: #6f42c1; }           /* HO user */
-        .pra-who-na { background: rgba(255,255,255,.25); }
+        .pra-who-na { background: #343a40; }
         .pra-legend { font-size: 11px; color: #555; margin-top: 6px; }
         .pra-legend span { display: inline-block; padding: 1px 8px; margin-right: 6px; border: 1px solid #d9dee3; }
+        .pra-footer-bar { position: sticky; bottom: 0; z-index: 50; background: #fff; border-top: 1px solid #d9dee5; box-shadow: 0 -2px 8px rgba(0,0,0,.08); padding: 8px 0; margin-top: 12px; text-align: center; }
+        /* 08-12-2026 MUKESH BHAGAT: Back is highlighted (solid theme colour) */
+        .rm-module .pra-footer-bar .pra-back { height: 28px; line-height: 26px; padding: 0 24px; border: 1px solid #375973 !important; border-radius: 4px; background: #375973 !important; color: #fff !important; font-size: 12px; font-weight: 600; cursor: pointer; }
+        .rm-module .pra-footer-bar .pra-back:hover { background: #2a465c !important; border-color: #2a465c !important; }
     </style>
 
     <div class="rm-module">
@@ -58,7 +63,7 @@
                 <div class="diveider">/</div>
                 <div class="pageTitleWrap">
                     <h3 class="pageTitle">Product Rate Approval - History</h3>
-                    <p class="pageSubTitle">Every negotiation revision and approved release of one SKU formulation</p>
+                    <p class="pageSubTitle">The negotiation of the opened version</p>
                 </div>
             </div>
             <div class="rightFung"></div>
@@ -79,7 +84,7 @@
                     <div><b>Brand:</b> <asp:Literal ID="litBrand" runat="server"></asp:Literal></div>
                     <div><b>Vendor:</b> <asp:Literal ID="litVendor" runat="server"></asp:Literal></div>
                     <div><b>Approved releases:</b> <asp:Literal ID="litReleases" runat="server"></asp:Literal></div>
-                    <div><b>Total revisions:</b> <asp:Literal ID="litRows" runat="server"></asp:Literal></div>
+                    <div><b>Revisions shown:</b> <asp:Literal ID="litRows" runat="server"></asp:Literal></div>
                 </div>
                 <asp:Label ID="lblErrorMessage" runat="server" CssClass="errormsg" Style="font-size: 11px; font-weight: bold;"></asp:Label>
             </div>
@@ -90,7 +95,7 @@
                 <div class="mst-panel-header-left">
                     <span class="mst-panel-icon"><i class="fas fa-columns"></i></span>
                     <div>
-                        <h5 class="mst-panel-title">Rate comparison - every revision side by side (newest first)</h5>
+                        <h5 class="mst-panel-title">Rate comparison - revisions of this negotiation (newest first)</h5>
                         <p class="mst-panel-subtitle">Each column is one submission, latest on the left. A cell shows ratio % @ price per raw material; colour = change against the revision submitted before it (the column to its right).</p>
                     </div>
                 </div>
@@ -130,7 +135,7 @@
                                 <ItemStyle Width="13%" />
                             </asp:TemplateField>
                             <asp:TemplateField HeaderText="Status">
-                                <ItemTemplate><span class='pra-badge pra-<%# Eval("sf_status") %>'><%# Eval("sf_status") %></span></ItemTemplate>
+                                <ItemTemplate><span class='pra-badge pra-<%# Eval("sf_status") %>'><%# If(Eval("sf_status").ToString() = "SUPERSEDED", "EARLIER OFFER", Eval("sf_status").ToString()) %></span></ItemTemplate>
                                 <ItemStyle HorizontalAlign="Center" Width="8%" />
                             </asp:TemplateField>
                             <asp:TemplateField HeaderText="SKU price (&#8377;)">
@@ -164,10 +169,11 @@
                         </Columns>
                     </asp:GridView>
                 </div>
-                <div style="text-align: center; margin-top: 10px;">
-                    <asp:Button ID="btnBack" runat="server" Text="Back" CssClass="btn btn-secondary btn-sm" OnClick="btnBack_Click" />
-                </div>
             </div>
+        </div>
+        <%-- 07-12-2026 MUKESH BHAGAT: Back stays in a footer bar at the bottom of the screen, like Product_Formulation.aspx --%>
+        <div class="pra-footer-bar">
+            <asp:Button ID="btnBack" runat="server" Text="Back" CssClass="pra-back" OnClick="btnBack_Click" />
         </div>
     </div>
 </asp:Content>

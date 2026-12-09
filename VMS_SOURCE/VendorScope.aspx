@@ -151,10 +151,17 @@
         function vsSetProductContext() {
             if (typeof $find !== 'function') { return; }
             var b = $find('bhvScopeProduct');
-            if (b) { b.set_contextKey(vsVertical()); }
+            var br = document.getElementById('ddlBrand');
+            if (b) { b.set_contextKey(vsVertical() + '|' + (br ? br.value : '')); }
         }
         function onVerticalChanged() {
             vsClearError('ddlVertical', 'valVertical');
+            vsSetProductContext();
+            resetProductField();
+        }
+        function onBrandChanged() {
+            document.getElementById('hdnNoBrand').value = '';
+            vsClearError('ddlBrand', 'valBrand');
             vsSetProductContext();
             resetProductField();
         }
@@ -181,6 +188,8 @@
         function focusProductIfEmpty() {
             var t = document.getElementById('txtProductSearch');
             if (vsVertical() === '') { vsSetError('ddlVertical', 'valVertical', 'Please select Vertical first.'); if (t) { t.blur(); } return false; }
+            var br = document.getElementById('ddlBrand');
+            if (!br || br.value === '') { vsSetError('ddlBrand', 'valBrand', 'Please select Brand first.'); if (t) { t.blur(); } return false; }
             return true;
         }
 
@@ -207,10 +216,12 @@
 
         function validateScopeSave() {
             var ok = true;
-            vsClearError('ddlVendor', 'valVendor'); vsClearError('ddlVertical', 'valVertical'); vsClearError('txtProductSearch', 'valProduct');
+            vsClearError('ddlVendor', 'valVendor'); vsClearError('ddlVertical', 'valVertical'); vsClearError('ddlBrand', 'valBrand'); vsClearError('txtProductSearch', 'valProduct');
             var v = document.getElementById('ddlVendor');
             if (!v || v.value === '') { vsSetError('ddlVendor', 'valVendor', 'Please select Vendor.'); ok = false; }
             if (vsVertical() === '') { vsSetError('ddlVertical', 'valVertical', 'Please select Vertical.'); ok = false; }
+            var brSel = document.getElementById('ddlBrand');
+            if ((!brSel || brSel.value === '') && document.getElementById('hdnNoBrand').value !== '1') { vsSetError('ddlBrand', 'valBrand', 'Please select Brand.'); ok = false; }
             if ((document.getElementById('hdnProductCode').value || '') === '') { vsSetError('txtProductSearch', 'valProduct', 'Please select Product from the list.'); ok = false; }
             return ok;
         }
@@ -249,7 +260,7 @@
                             <div>
                                 <h5 class="mst-panel-title">
                                     <asp:Literal ID="litFormTitle" runat="server" Text="Declare scope"></asp:Literal></h5>
-                                <p class="mst-panel-subtitle">Vendor &rarr; Vertical &rarr; Product &rarr; shades, each with its own packs. Untick a shade to exclude it; leave a shade's packs empty to allow all of them.</p>
+                                <p class="mst-panel-subtitle">Vendor &rarr; Vertical &rarr; Brand &rarr; Product (only the products linked to the brand) &rarr; shades, each with its own packs. Untick a shade to exclude it; leave a shade's packs empty to allow all of them.</p>
                             </div>
                         </div>
                     </div>
@@ -257,26 +268,34 @@
                         <div class="rm-filter-stats-row">
                             <div class="rm-filter-fields">
                                 <div class="row">
-                                    <div class="col-md-4">
+                                    <div class="col-md-3">
                                         <div class="form-group">
                                             <label class="form-control-label">Vendor:<span class="mandatory">*</span></label>
                                             <asp:DropDownList ID="ddlVendor" ClientIDMode="Static" CssClass="form-control select2" TabIndex="1" runat="server" onchange="vsClearError('ddlVendor','valVendor');"></asp:DropDownList>
                                             <asp:Label ID="valVendor" runat="server" ClientIDMode="Static" CssClass="dispatch-field-error"></asp:Label>
                                         </div>
                                     </div>
-                                    <div class="col-md-3">
+                                    <div class="col-md-2">
                                         <div class="form-group">
                                             <label class="form-control-label">Vertical:<span class="mandatory">*</span></label>
                                             <asp:DropDownList ID="ddlVertical" ClientIDMode="Static" CssClass="form-control select2" TabIndex="2" runat="server" onchange="onVerticalChanged();"></asp:DropDownList>
                                             <asp:Label ID="valVertical" runat="server" ClientIDMode="Static" CssClass="dispatch-field-error"></asp:Label>
                                         </div>
                                     </div>
+                                    <div class="col-md-2">
+                                        <div class="form-group">
+                                            <label class="form-control-label">Brand:<span class="mandatory">*</span></label>
+                                            <asp:DropDownList ID="ddlBrand" ClientIDMode="Static" CssClass="form-control select2" TabIndex="3" runat="server" onchange="onBrandChanged();"></asp:DropDownList>
+                                            <asp:Label ID="valBrand" runat="server" ClientIDMode="Static" CssClass="dispatch-field-error"></asp:Label>
+                                            <asp:HiddenField ID="hdnNoBrand" runat="server" ClientIDMode="Static" />
+                                        </div>
+                                    </div>
                                     <div class="col-md-5">
                                         <div class="form-group">
                                             <label class="form-control-label">Product:<span class="mandatory">*</span></label>
                                             <div class="input-group product-search-group">
-                                                <asp:TextBox ID="txtProductSearch" ClientIDMode="Static" CssClass="form-control" TabIndex="3" runat="server" AutoComplete="Off"
-                                                    Placeholder="Type 3+ letters of the code or name" onfocus="focusProductIfEmpty();" onkeyup="clearProductSelection();"></asp:TextBox>
+                                                <asp:TextBox ID="txtProductSearch" ClientIDMode="Static" CssClass="form-control" TabIndex="4" runat="server" AutoComplete="Off"
+                                                    Placeholder="Select Brand first, then type 3+ letters" onfocus="focusProductIfEmpty();" onkeyup="clearProductSelection();"></asp:TextBox>
                                                 <div class="input-group-append">
                                                     <button type="button" class="btn btn-outline-secondary product-reset-btn" onclick="return resetProductField();" title="Reset Product"><i class="fas fa-sync-alt fa-xs"></i></button>
                                                 </div>
@@ -335,6 +354,7 @@
                                 </div>
                                 <div class="row">
                                     <div class="col-md-12 text-center">
+                                        <asp:Button ID="btnSearch" runat="server" Text="Search" CssClass="btn btn-info btn-sm" OnClick="btnSearch_Click" CausesValidation="false" />
                                         <asp:Button ID="btnSave" runat="server" Text="Save scope" CssClass="btn btn-primary btn-sm" OnClientClick="return validateScopeSave();" OnClick="btnSave_Click" />
                                         <asp:Button ID="btnReset" runat="server" Text="Reset" CssClass="btn btn-secondary btn-sm" OnClick="btnReset_Click" />
                                     </div>
@@ -346,7 +366,7 @@
                 </div>
 
                 <%-- ================= declared scopes ================= --%>
-                <div class="card rm-list-fill">
+                <div class="card rm-list-fill" id="pnlList" runat="server">
                     <div class="mst-panel-header">
                         <div class="mst-panel-header-left">
                             <span class="mst-panel-icon"><i class="fas fa-list"></i></span>

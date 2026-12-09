@@ -42,6 +42,14 @@ Partial Class Product_Rate_Approval
                 Exit Sub
             End If
             Dim h As DataRow = ds.Tables(0).Rows(0)
+            ' 08-12-2026 MUKESH BHAGAT: only the negotiation (cycle) of the version that was opened, not every release of the SKU
+            Dim opened() As DataRow = ds.Tables(1).Select("sf_id = " & sfId)
+            If opened.Length > 0 Then
+                Dim cycle As Integer = Convert.ToInt32(opened(0)("sf_cycle_no"))
+                For Each other As DataRow In ds.Tables(1).Select("sf_cycle_no <> " & cycle)
+                    ds.Tables(1).Rows.Remove(other)
+                Next
+            End If
             ' a unit (vendor) user may only see the history of its own vendor's formulations
             If userInfo.userGroupCodeEntity = Constant.UserFormAccess.UNIT AndAlso
                Not String.Equals(Convert.ToString(h("sf_vendor_code")).Trim(), Convert.ToString(userInfo.userBranchEntity).Trim(), StringComparison.OrdinalIgnoreCase) Then
@@ -50,10 +58,10 @@ Partial Class Product_Rate_Approval
                 Exit Sub
             End If
             litSku.Text = Server.HtmlEncode(Convert.ToString(h("sf_product_code")) & " - " & Convert.ToString(h("product_name")))
-            litBrand.Text = Server.HtmlEncode(Convert.ToString(h("brand_name")) & " (" & Convert.ToString(h("sf_brand_code")) & ")")
+            litBrand.Text = Server.HtmlEncode(OPC_VendorClass.BrandWithoutCode(h("brand_name"), h("sf_brand_code")))
             litVendor.Text = Server.HtmlEncode(Convert.ToString(h("vendor_name")) & " (" & Convert.ToString(h("sf_vendor_code")) & ")")
             litReleases.Text = Convert.ToString(h("release_count"))
-            litRows.Text = Convert.ToString(h("row_count"))
+            litRows.Text = ds.Tables(1).Rows.Count.ToString()
             If IsDBNull(h("active_sf_id")) Then
                 litActive.Text = "No approved release yet - formulation is still under negotiation."
             Else
@@ -147,7 +155,7 @@ Partial Class Product_Rate_Approval
             Dim th As New StringBuilder()
             th.Append("<th class='" & cls & "' title='" & Server.HtmlEncode(tip) & "'>")
             th.Append("<a href='Product_Formulation.aspx?id=" & Convert.ToInt32(c("sf_id")) & "' style='color:#fff;text-decoration:underline;'>" & Server.HtmlEncode(Convert.ToString(c("version_text"))) & "</a>")
-            th.Append("<span class='pra-hdr-sub'>" & st.Replace("_", " ") & If(st = "APPROVED" AndAlso Convert.ToString(c("sf_is_active")) = "Y", " (in force)", "") & "</span>")
+            th.Append("<span class='pra-hdr-sub'>" & If(st = "SUPERSEDED", "EARLIER OFFER", st.Replace("_", " ")) & If(st = "APPROVED" AndAlso Convert.ToString(c("sf_is_active")) = "Y", " (in force)", "") & "</span>")
             ' who made this move: pill with role (VENDOR / HO when the SP returns sf_submitted_role) and user id
             Dim role As String = If(hdr.Columns.Contains("sf_submitted_role"), Convert.ToString(c("sf_submitted_role")).Trim().ToUpperInvariant(), "")
             Dim pillCls As String = If(role = "HO", "pra-who-ho", If(role = "VENDOR", "pra-who-vendor", "pra-who-na"))
@@ -183,7 +191,7 @@ Partial Class Product_Rate_Approval
                         badge &= "<span class='pra-delta pra-d-ratio'>ratio " & prevRatio.Value.ToString("0.##") & "% &rarr; " & ratio.ToString("0.##") & "%</span>"
                         If cls = "pra-val" Then cls &= " pra-new"
                     End If
-                    rmCells.Add("<td class='" & cls & "'><div class='pra-fig'>" & price.ToString("0.00") & "</div><div class='pra-sub'>" & ratio.ToString("0.##") & "% share = " & amt.ToString("0.00") & "</div>" & badge & "</td>")
+                    rmCells.Add("<td class='" & cls & "'><div class='pra-fig'>" & price.ToString("0.00") & "</div><div class='pra-sub'>" & ratio.ToString("0.##") & "% share = " & amt.ToString("0.00##") & "</div>" & badge & "</td>")
                     prevExists = True : prevPrice = price : prevRatio = ratio
                 End If
             Next
@@ -192,7 +200,7 @@ Partial Class Product_Rate_Approval
         Next
 
         ' --- SKU price row ---
-        sb.Append("<tr class='pra-total'><td class='pra-rowhead'>SKU price (sum of ratio x price)</td>")
+        sb.Append("<tr class='pra-total'><td class='pra-rowhead'>SKU price per kg (ratio x rate of every raw material, with loss)</td>")
         Dim prevSku As Decimal? = Nothing
         Dim skuCells As New List(Of String)()
         For Each c As DataRow In cols
@@ -206,7 +214,7 @@ Partial Class Product_Rate_Approval
 
         ' --- packaging rows ---
         If packOrder.Count > 0 Then
-            sb.Append("<tr class='pra-section'><td class='pra-rowhead'>Packaging (total per pack)</td><td colspan='" & cols.Count & "'>material + processing + labour, margin % applied on SKU price + those, then freight (rate per kg / litre x pack content)</td></tr>")
+            sb.Append("<tr class='pra-section'><td class='pra-rowhead'>Packaging (price per kg)</td><td colspan='" & cols.Count & "'>SKU price per kg + material per pack / pack weight + processing per kg, margin % on those, then plus freight per kg</td></tr>")
             For Each ps As String In packOrder
                 sb.Append("<tr><td class='pra-rowhead'>" & Server.HtmlEncode(ps) & " packaging</td>")
                 Dim prevTot As Decimal? = Nothing, prevExists As Boolean = False
@@ -274,6 +282,11 @@ Partial Class Product_Rate_Approval
     End Sub
 
     Protected Sub btnBack_Click(sender As Object, e As EventArgs)
+        ' 07-12-2026 MUKESH BHAGAT: opened from a formulation page (from=form) -> Back returns to that formulation, else to the list
+        Dim id As Integer = 0
+        If Request.QueryString("from") = "form" AndAlso Integer.TryParse(Request.QueryString("id"), id) AndAlso id > 0 Then
+            Response.Redirect("~/Product_Formulation.aspx?id=" & id)
+        End If
         Response.Redirect("~/Product_Rate_Approval_List.aspx")
     End Sub
 End Class

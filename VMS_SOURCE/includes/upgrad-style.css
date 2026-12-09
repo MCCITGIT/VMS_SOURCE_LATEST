@@ -2513,7 +2513,7 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: #408967;
+    background: #375973;
     padding: 10px 20px;
 }
 
@@ -4160,6 +4160,8 @@ body:has(.rm-module) .bootstrapModal .modal-title {
     color: #111827;
 }*/
 
+/* ---- Message / confirm dialog (rm-status-confirm.js) - redesigned 03-Dec-2026 MUKESH BHAGAT: accent bar, icon + title row, plain readable body, footer bar with right-aligned buttons.
+        Same markup and behaviour as before; only the look changed. Mode classes: (none) = confirm, .is-success, .is-error ---- */
 .rm-confirm-overlay {
     display: flex;
     position: fixed;
@@ -4168,11 +4170,12 @@ body:has(.rm-module) .bootstrapModal .modal-title {
     align-items: center;
     justify-content: center;
     padding: 20px;
-    background: rgba(31, 41, 55, 0.45);
+    background: rgba(15, 23, 42, 0.52);
+    backdrop-filter: blur(2px);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.24s ease, visibility 0.24s ease;
+    transition: opacity 0.2s ease, visibility 0.2s ease;
 }
 
     .rm-confirm-overlay.is-open {
@@ -4182,18 +4185,39 @@ body:has(.rm-module) .bootstrapModal .modal-title {
     }
 
 .rm-confirm-dialog {
+    --rm-accent: #2563eb;
+    --rm-accent-soft: #eff6ff;
+    --rm-accent-dark: #1d4ed8;
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr);
+    column-gap: 16px;
+    align-items: start;
     width: 100%;
-    max-width: 420px;
+    max-width: 480px;
+    overflow: hidden;
     background: #ffffff;
-    border: 1px solid #eee8de;
-    border-radius: 18px;
-    box-shadow: 0 18px 40px rgba(80, 60, 30, 0.16);
-    padding: 28px 24px 22px;
-    text-align: center;
-    font-family: "Inter", Arial, Helvetica, sans-serif;
+    border: 1px solid #e2e8f0;
+    border-top: 4px solid var(--rm-accent);
+    border-radius: 12px;
+    box-shadow: 0 24px 56px rgba(15, 23, 42, 0.28), 0 2px 6px rgba(15, 23, 42, 0.08);
+    padding: 24px 24px 0;
+    text-align: left;
+    font-family: "Inter", "Segoe UI", Arial, Helvetica, sans-serif;
     opacity: 0;
-    transform: translateY(12px) scale(0.96);
-    transition: opacity 0.24s ease, transform 0.24s ease, box-shadow 0.24s ease;
+    transform: translateY(10px) scale(0.98);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.rm-confirm-dialog.is-success {
+    --rm-accent: #16a34a;
+    --rm-accent-soft: #f0fdf4;
+    --rm-accent-dark: #15803d;
+}
+
+.rm-confirm-dialog.is-error {
+    --rm-accent: #dc2626;
+    --rm-accent-soft: #fef2f2;
+    --rm-accent-dark: #b91c1c;
 }
 
 .rm-confirm-overlay.is-open .rm-confirm-dialog {
@@ -4202,34 +4226,130 @@ body:has(.rm-module) .bootstrapModal .modal-title {
 }
 
 .rm-confirm-icon {
-    width: 52px;
-    height: 52px;
-    margin: 0 auto 14px;
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 46px;
+    height: 46px;
+    margin: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #fff4e5;
-    border: 1px solid #f3d2a4;
+    background: var(--rm-accent-soft);
+    border: 1px solid var(--rm-accent);
     border-radius: 50%;
-    color: #d9822b;
-    font-size: 20px;
-    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    color: var(--rm-accent);
+    font-size: 19px;
 }
 
 .rm-confirm-overlay.is-open .rm-confirm-icon {
-    animation: rm-pop 0.32s ease;
+    animation: rm-pop 0.3s ease;
 }
 
-.rm-confirm-dialog.is-success .rm-confirm-icon {
-    background: #e8f8ee;
-    border-color: #86d5a4;
-    color: #15803d;
+.rm-confirm-title {
+    grid-column: 2;
+    margin: 2px 0 6px;
+    color: #0f172a;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
 }
 
-.rm-confirm-dialog.is-error .rm-confirm-icon {
-    background: #fff1f2;
-    border-color: #fecdd3;
-    color: #e11d48;
+.rm-confirm-dialog.is-error .rm-confirm-title {
+    color: var(--rm-accent-dark);
+}
+
+.rm-confirm-text {
+    grid-column: 2;
+    margin: 0 0 22px;
+    color: #334155;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.55;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    max-height: 46vh;
+    overflow-y: auto;
+}
+
+.rm-confirm-dialog.is-error .rm-confirm-text {
+    color: #334155 !important;
+    font-weight: 400;
+    text-align: left;
+}
+
+.rm-confirm-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    margin: 0 -24px;
+    padding: 14px 24px;
+    background: #f8fafc;
+    border-top: 1px solid #e8edf3;
+}
+
+    .rm-confirm-actions .btn {
+        min-width: 96px;
+        height: 36px;
+        padding: 0 18px;
+        border-radius: 8px;
+        font-size: 13.5px;
+        font-weight: 600;
+        box-shadow: none;
+    }
+
+    .rm-confirm-actions .btn-primary {
+        background: var(--rm-accent);
+        border-color: var(--rm-accent);
+        color: #ffffff;
+    }
+
+    .rm-confirm-actions .btn-primary:hover,
+    .rm-confirm-actions .btn-primary:focus {
+        background: var(--rm-accent-dark);
+        border-color: var(--rm-accent-dark);
+    }
+
+    .rm-confirm-dialog.is-error .rm-confirm-actions .btn-primary {
+        background: #334155;
+        border-color: #334155;
+    }
+
+    .rm-confirm-dialog.is-error .rm-confirm-actions .btn-primary:hover,
+    .rm-confirm-dialog.is-error .rm-confirm-actions .btn-primary:focus {
+        background: #1e293b;
+        border-color: #1e293b;
+    }
+
+    .rm-confirm-actions .btn-secondary {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        color: #334155;
+    }
+
+    .rm-confirm-actions .btn-secondary:hover {
+        background: #f1f5f9;
+    }
+
+@media (max-width: 480px) {
+    .rm-confirm-dialog {
+        grid-template-columns: 40px minmax(0, 1fr);
+        column-gap: 12px;
+        padding: 20px 18px 0;
+    }
+
+    .rm-confirm-icon {
+        width: 40px;
+        height: 40px;
+        font-size: 16px;
+    }
+
+    .rm-confirm-actions {
+        margin: 0 -18px;
+        padding: 12px 18px;
+    }
 }
 
 .rm-confirm-dialog.is-success .rm-confirm-cancel,
@@ -4237,42 +4357,11 @@ body:has(.rm-module) .bootstrapModal .modal-title {
     display: none;
 }
 
-.rm-confirm-title {
-    margin: 0 0 8px;
-    color: #111827;
-    font-size: 18px;
-    font-weight: 800;
-    letter-spacing: -0.02em;
+@keyframes rm-pop {
+    0% { transform: scale(0.6); opacity: 0; }
+    70% { transform: scale(1.08); opacity: 1; }
+    100% { transform: scale(1); }
 }
-
-.rm-confirm-text {
-    margin: 0 0 22px;
-    color: #64748b;
-    font-size: 14px;
-    line-height: 1.45;
-    white-space: pre-line;
-}
-
-.rm-confirm-dialog.is-error .rm-confirm-title {
-    color: #e11d48;
-}
-
-.rm-confirm-dialog.is-error .rm-confirm-text {
-    text-align: left;
-    color: #e11d48 !important;
-    font-weight: 600;
-}
-
-.rm-confirm-actions {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-}
-
-    .rm-confirm-actions .btn {
-        min-width: 110px;
-    }
 
 .customCalender {
     position: relative;

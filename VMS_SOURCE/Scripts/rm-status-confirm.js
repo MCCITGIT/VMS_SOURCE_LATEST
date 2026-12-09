@@ -6,7 +6,8 @@
         update: { title: "Update record?", text: "Are you sure you want to update this record?" },
         "delete": { title: "Delete record?", text: "Are you sure you want to delete this record?" },
         approve: { title: "Approve?", text: "Are you sure to approve the selected requisition(s)?" },
-        status: { title: "Change status?", text: "Are you sure you want to change the status?" }
+        status: { title: "Change status?", text: "Are you sure you want to change the status?" },
+        sendho: { title: "Send to HO?", text: "Send your comparison to HO?" }
     };
 
     function ensureModal() {
@@ -98,9 +99,9 @@
             if (mode === "success") {
                 icon.innerHTML = '<i class="fas fa-check"></i>';
             } else if (mode === "error") {
-                icon.innerHTML = '<i class="fas fa-times"></i>';
-            } else {
                 icon.innerHTML = '<i class="fas fa-exclamation"></i>';
+            } else {
+                icon.innerHTML = '<i class="fas fa-question"></i>';
             }
         }
         if (titleEl) {

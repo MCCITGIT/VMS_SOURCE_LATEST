@@ -48,6 +48,7 @@ Partial Class vrs_vendorrating_mstr
                 divSrcProduct.Visible = False
                 ddlVendor.SelectedValue = userInfo.userIDEntity.ToString()
                 ddlVendor.Enabled = False
+                divSearchType.Visible = False
             End If
 
             divSrcVendor.Visible = False
@@ -868,6 +869,7 @@ Partial Class vrs_vendorrating_mstr
                         txtWeightage.Text = ds.Tables(1).Rows(0)("obtain_Weightage_legal").ToString()
                     End If
                     mpStatutory.Show()
+
                 End If
                 If head.Equals("Quality", StringComparison.InvariantCulture) Then
                     Dim ds As DataSet
@@ -1022,6 +1024,7 @@ Partial Class vrs_vendorrating_mstr
             txtWeightage.Text = ds.Tables(1).Rows(0)("obtain_Weightage_legal").ToString()
         End If
         mpStatutory.Show()
+        ' mpLYTyDetails.Hide()
     End Sub
     Protected Sub LnkQualityDtls_Click(sender As Object, e As EventArgs)
         Dim obj As New Vendor_RatingClass

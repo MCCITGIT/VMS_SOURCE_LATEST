@@ -298,7 +298,7 @@
                     <div class="col-md-2">
                         <div class="form-group">
                             <label class="form-control-label">Rate:<span id="spanRate" class="mandatory">*</span></label>
-                            <asp:textbox id="txtRate" clientidmode="Static" cssclass="form-control" tabindex="4" runat="server" autocomplete="Off" placeholder="Enter Rate" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '');"></asp:textbox>
+                            <asp:textbox id="txtRate" clientidmode="Static" cssclass="form-control" tabindex="4" runat="server" autocomplete="Off" placeholder="Enter Rate" inputmode="decimal" oninput="this.value = this.value.replace(/[^0-9.]/g, '').match(/^\d*(\.\d{0,2})?/)[0];"></asp:textbox>
                             <asp:label id="valRate" runat="server" clientidmode="Static" cssclass="dispatch-field-error"></asp:label>
                         </div>
                     </div>
@@ -326,7 +326,7 @@
                     <div class="col-md-2">
                         <div class="form-group">
                             <label class="form-control-label">Freight:<span id="spanFreight" class="mandatory">*</span></label>
-                            <asp:textbox id="txtFreight" clientidmode="Static" cssclass="form-control" tabindex="4" runat="server" autocomplete="Off" placeholder="Enter Freight" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '');"></asp:textbox>
+                            <asp:textbox id="txtFreight" clientidmode="Static" cssclass="form-control" tabindex="4" runat="server" autocomplete="Off" placeholder="Enter Freight" inputmode="decimal" oninput="this.value = this.value.replace(/[^0-9.]/g, '').match(/^\d*(\.\d{0,2})?/)[0];"></asp:textbox>
                             <asp:label id="lblFreight" runat="server" clientidmode="Static" cssclass="dispatch-field-error"></asp:label>
                         </div>
                     </div>
