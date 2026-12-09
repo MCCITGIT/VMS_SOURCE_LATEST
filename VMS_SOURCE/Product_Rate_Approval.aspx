@@ -63,7 +63,7 @@
                 <div class="diveider">/</div>
                 <div class="pageTitleWrap">
                     <h3 class="pageTitle">Product Rate Approval - History</h3>
-                    <p class="pageSubTitle">Every negotiation revision and approved release of one SKU formulation</p>
+                    <p class="pageSubTitle">The negotiation of the opened version</p>
                 </div>
             </div>
             <div class="rightFung"></div>
@@ -84,7 +84,7 @@
                     <div><b>Brand:</b> <asp:Literal ID="litBrand" runat="server"></asp:Literal></div>
                     <div><b>Vendor:</b> <asp:Literal ID="litVendor" runat="server"></asp:Literal></div>
                     <div><b>Approved releases:</b> <asp:Literal ID="litReleases" runat="server"></asp:Literal></div>
-                    <div><b>Total revisions:</b> <asp:Literal ID="litRows" runat="server"></asp:Literal></div>
+                    <div><b>Revisions shown:</b> <asp:Literal ID="litRows" runat="server"></asp:Literal></div>
                 </div>
                 <asp:Label ID="lblErrorMessage" runat="server" CssClass="errormsg" Style="font-size: 11px; font-weight: bold;"></asp:Label>
             </div>
@@ -95,7 +95,7 @@
                 <div class="mst-panel-header-left">
                     <span class="mst-panel-icon"><i class="fas fa-columns"></i></span>
                     <div>
-                        <h5 class="mst-panel-title">Rate comparison - every revision side by side (newest first)</h5>
+                        <h5 class="mst-panel-title">Rate comparison - revisions of this negotiation (newest first)</h5>
                         <p class="mst-panel-subtitle">Each column is one submission, latest on the left. A cell shows ratio % @ price per raw material; colour = change against the revision submitted before it (the column to its right).</p>
                     </div>
                 </div>

@@ -57,6 +57,7 @@ Partial Class Formulation_Rate_Revision_List
             ddlVendor.Enabled = False
             colVendorFilter.Visible = False
             btnAdd.ToolTip = "Request a rate change from HO"
+            litAdd.Text = "Request rate change"      ' 08-12-2026 MUKESH BHAGAT: says what the button does
             lblReqSub.Text = "Your requests to HO and HO's answers"
         End If
     End Sub

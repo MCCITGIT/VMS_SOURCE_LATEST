@@ -24,8 +24,8 @@
                         </div>
                     </div>
                     <div class="col-md-3 form-btn-mt">
-                        <asp:LinkButton ID="btnAdd" runat="server" CssClass="btn btn-success btn-sm" ClientIDMode="Static" OnClick="btnAdd_Click" ToolTip="Add">
-                            <i class="fas fa-plus"></i> Add
+                        <asp:LinkButton ID="btnAdd" runat="server" CssClass="btn btn-success btn-sm" ClientIDMode="Static" OnClick="btnAdd_Click" ToolTip="Let a vendor change the rates of an approved formulation">
+                            <i class="fas fa-plus"></i> <asp:Literal ID="litAdd" runat="server" Text="Open rates for revision"></asp:Literal>
                         </asp:LinkButton>
                     </div>
                 </div>
