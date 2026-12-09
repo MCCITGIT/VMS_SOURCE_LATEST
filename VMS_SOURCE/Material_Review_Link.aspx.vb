@@ -113,9 +113,6 @@ Partial Class Material_Review_Link
         If Not pnlForm.Visible Then Exit Sub          ' Page_Load found the link unusable
         Dim linkId As Integer = 0
         Try
-            Dim person As String = txtName.Text.Trim()
-            If person = "" Then ShowMessage("Please enter your name.", False) : Exit Sub
-
             Dim link As DataRow = MaterialLinkClass.Find(Token())
             If link Is Nothing Then pnlForm.Visible = False : ShowMessage(BadLink, False) : Exit Sub
             Dim sfId As Integer = Convert.ToInt32(link("sf_id"))
@@ -164,6 +161,7 @@ Partial Class Material_Review_Link
 
             Dim user As String = Convert.ToString(link("to_user_id")).Trim()
             If String.Equals(user, "ALL", StringComparison.OrdinalIgnoreCase) Then user = "MATERIAL_LINK"
+            Dim person As String = "Material Dept"      ' 09-12-2026 MUKESH BHAGAT: no name is asked - the link itself identifies the department
             Dim remarks As String = (txtRemarks.Text.Trim() & " (entered by " & person & " from the mail link)").Trim()
             If remarks.Length > 1000 Then remarks = remarks.Substring(0, 1000)
 
@@ -194,6 +192,9 @@ Partial Class Material_Review_Link
             mail.ToAddress = Convert.ToString(m("TOAddr")).Trim()
             mail.CCAddress = Convert.ToString(m("CCAddr")).Trim()
             mail.BCCAddress = Convert.ToString(m("BCCAddr")).Trim()
+            Dim toA As String = mail.ToAddress, ccA As String = mail.CCAddress
+            OPC_VendorClass.SplitExtraToCc(toA, ccA)      ' 09-12-2026: extra mail ids of a user go to CC, one mail only
+            mail.ToAddress = toA : mail.CCAddress = ccA
             If mail.ToAddress = "" Then Return False
             mail.MailSubject = "SKU formulation - Material Dept comparison ready: " & Convert.ToString(head("sf_product_code")) & " - " & Convert.ToString(head("vendor_name"))
             mail.MailBody = "<p>Dear HO team,</p><p>The Material Department has completed the rate comparison for " & H(head("sf_product_code")) & " - " & H(head("product_name")) &

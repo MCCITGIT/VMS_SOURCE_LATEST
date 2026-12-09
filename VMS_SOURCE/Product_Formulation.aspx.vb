@@ -1643,6 +1643,7 @@ Partial Class Product_Formulation
             Return who & " mail NOT sent - recipient lookup failed."
         End Try
         If toMaterial Then toAddress = toOverride : ccAddress = "" : bccAddress = ""      ' 04-12-2026: only the person HO picked is mailed
+        OPC_VendorClass.SplitExtraToCc(toAddress, ccAddress)      ' 09-12-2026: extra mail ids of a user go to CC, one mail only
         If toAddress = "" Then Return who & " mail NOT sent - no address configured" & If(toMaterial, " for the selected person.", ".")
         Try
             Dim link As String = FormulationLink(sfId)
@@ -2022,6 +2023,7 @@ Partial Class Product_Formulation
                 ccAddress = Convert.ToString(dsMail.Tables(0).Rows(0)("CCAddr")).Trim()
                 bccAddress = Convert.ToString(dsMail.Tables(0).Rows(0)("BCCAddr")).Trim()
             End If
+            OPC_VendorClass.SplitExtraToCc(toAddress, ccAddress)      ' 09-12-2026: extra mail ids of a user go to CC, one mail only
             If toAddress = "" Then Return who & " mail NOT sent - no TOAddr returned"
 
             Dim subject As String, intro As String
@@ -2080,7 +2082,8 @@ Partial Class Product_Formulation
         Catch ex As Exception
             Return who & " mail NOT sent - recipient lookup failed (" & ex.Message & ")"
         End Try
-        If toAddress = "" Then Return who & " mail NOT sent - no TOAddr returned"
+        OPC_VendorClass.SplitExtraToCc(toAddress, ccAddress)      ' 09-12-2026: extra mail ids of a user go to CC, one mail only
+            If toAddress = "" Then Return who & " mail NOT sent - no TOAddr returned"
         Try
             Dim sb As New StringBuilder()
             Dim link As String = FormulationLink(sfId)

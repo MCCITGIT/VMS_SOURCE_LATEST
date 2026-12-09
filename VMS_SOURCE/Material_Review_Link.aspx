@@ -46,8 +46,6 @@
                     <div class="scroll"><asp:Literal ID="litPacks" runat="server"></asp:Literal></div>
                 </div>
                 <div class="card">
-                    <p><label>Your name *<br />
-                        <asp:TextBox ID="txtName" runat="server" MaxLength="60" CssClass="wide"></asp:TextBox></label></p>
                     <p><label>Remarks<br />
                         <asp:TextBox ID="txtRemarks" runat="server" TextMode="MultiLine" Rows="3" MaxLength="900"></asp:TextBox></label></p>
                     <asp:Button ID="btnSend" runat="server" ClientIDMode="Static" Text="Send comparison to HO" CssClass="btn" UseSubmitBehavior="true" />
