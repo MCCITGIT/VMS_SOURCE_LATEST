@@ -66,6 +66,12 @@ Partial Class Product_Rate_Approval_List
             Dim vendor As String = If(IsUnitUser(), Convert.ToString(userInfo.userBranchEntity).Trim(), ddlvendor.SelectedValue)
             Dim obj As New OPC_VendorClass()
             Dim ds As DataSet = obj.ListSkuFormulation(ddlBrand.SelectedValue, vendor, "", "N", ddlView.SelectedValue)
+            If ds IsNot Nothing AndAlso ds.Tables.Count > 0 AndAlso ds.Tables(0).Columns.Contains("brand_name") AndAlso ds.Tables(0).Columns.Contains("sf_brand_code") Then
+                ds.Tables(0).Columns("brand_name").ReadOnly = False
+                For Each r As DataRow In ds.Tables(0).Rows
+                    r("brand_name") = OPC_VendorClass.BrandWithoutCode(r("brand_name"), r("sf_brand_code"))
+                Next
+            End If
             gvList.DataSource = If(ds IsNot Nothing AndAlso ds.Tables.Count > 0, ds.Tables(0), Nothing)
             gvList.DataBind()
             lblErrorMessage.Text = ""

@@ -97,6 +97,7 @@
                                         <asp:ListItem Value="ALL" Text="Everything (full history)"></asp:ListItem>
                                         <asp:ListItem Value="ACTIVE" Text="Active releases (in force)"></asp:ListItem>
                                         <asp:ListItem Value="NEGOTIATION" Text="Under negotiation (pending / rejected)"></asp:ListItem>
+                                        <asp:ListItem Value="INACTIVE" Text="Inactive releases"></asp:ListItem>
                                         <asp:ListItem Value="STANDARD" Text="Standard formulations (HO)" Selected="True"></asp:ListItem>
                                     </asp:DropDownList>
                                 </div>
@@ -315,6 +316,11 @@
                                                 <HeaderStyle HorizontalAlign="Center" />
                                                 <ItemStyle HorizontalAlign="Center" Width="4%" />
                                             </asp:TemplateField>
+                                            <asp:TemplateField HeaderText="Release Date">
+                                                <ItemTemplate><%# Eval("release_date") %></ItemTemplate>
+                                                <HeaderStyle HorizontalAlign="Center" />
+                                                <ItemStyle HorizontalAlign="Center" Width="6%" />
+                                            </asp:TemplateField>
                                             <asp:TemplateField HeaderText="SKU Price (&#8377;)">
                                                 <ItemTemplate>
                                                     <asp:Label ID="lblSkuPrice" Text='<%# String.Format("{0:0.00}", Eval("sf_sku_price")) %>' runat="server" />
@@ -446,6 +452,7 @@
                     html += '<td align="left" style="width:12%;"><span class="fm-skel-bar" style="width:' + widths[(r + 1) % 3] + ';"></span></td>';
                     html += '<td align="left" style="width:15%;"><span class="fm-skel-bar" style="width:' + widths[(r + 2) % 3] + ';"></span></td>';
                     html += '<td align="center" style="width:4%;"><span class="fm-skel-bar" style="width:18px;"></span></td>';
+                    html += '<td align="center" style="width:6%;"><span class="fm-skel-bar" style="width:46px;"></span></td>';
                     html += '<td align="right" style="width:6%;"><span class="fm-skel-bar" style="width:46px;"></span></td>';
                     html += '<td align="center" style="width:7%;"><span class="fm-skel-bar" style="width:70%;"></span></td>';
                     html += '<td align="center" style="width:4%;"><span class="fm-skel-bar" style="width:16px;"></span></td>';
@@ -480,6 +487,7 @@
                     '<td align="left" style="width:12%;">' + esc(r.vendor_name) + '</td>' +
                     '<td align="left" style="width:15%;">' + esc(r.Sku_Desc) + '</td>' +
                     '<td align="center" style="width:4%;">' + esc(r.version_text) + '</td>' +
+                    '<td align="center" style="width:6%;">' + esc(r.release_date) + '</td>' +
                     '<td align="right" style="width:6%;">' + esc(r.sf_sku_price) + '</td>' +
                     '<td align="center" style="width:7%;"><span style="font-weight:600;color:' + statusColor(r.sf_status) + ';">' + esc(r.sf_status) + '</span></td>' +
                     '<td align="center" style="width:4%;">' + esc(r.pack_count) + '</td>' +

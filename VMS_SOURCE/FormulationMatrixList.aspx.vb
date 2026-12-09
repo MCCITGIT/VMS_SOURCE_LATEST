@@ -170,6 +170,8 @@ Partial Class FormulationMatrixList
                 End If
             End If
 
+            row("brand_name") = OPC_VendorClass.BrandWithoutCode(row("brand_name"), brandCode)
+
             If vendorName = "" OrElse vendorName.Equals(vendorCode, StringComparison.OrdinalIgnoreCase) Then
                 Dim lookupVendor As String = GetDropDownText(ddlvendor, vendorCode)
                 If lookupVendor <> "" Then
