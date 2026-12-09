@@ -94,10 +94,11 @@
                                 <div class="form-group">
                                     <label class="form-control-label">Show:</label>
                                     <asp:DropDownList ID="ddlView" ClientIDMode="Static" CssClass="form-control select2" TabIndex="3" runat="server">
-                                        <asp:ListItem Value="ALL" Text="Everything (full history)" Selected="True"></asp:ListItem>
+                                        <asp:ListItem Value="ALL" Text="Everything (full history)"></asp:ListItem>
                                         <asp:ListItem Value="ACTIVE" Text="Active releases (in force)"></asp:ListItem>
                                         <asp:ListItem Value="NEGOTIATION" Text="Under negotiation (pending / rejected)"></asp:ListItem>
-                                        <asp:ListItem Value="STANDARD" Text="Standard formulations (HO)"></asp:ListItem>
+                                        <asp:ListItem Value="INACTIVE" Text="Inactive releases"></asp:ListItem>
+                                        <asp:ListItem Value="STANDARD" Text="Standard formulations (HO)" Selected="True"></asp:ListItem>
                                     </asp:DropDownList>
                                 </div>
                             </div>
@@ -220,14 +221,14 @@
                                         <ItemStyle HorizontalAlign="Center" Width="10%" />
                                     </asp:TemplateField>
                                     <asp:TemplateField HeaderText="Vendors priced">
-                                        <ItemTemplate><%# StandardUsageText(Eval("vendors_used"), Eval("vendor_has_formulation")) %></ItemTemplate>
+                                        <ItemTemplate><%# StandardUsageText(Eval("vendors_used"), Eval("vendor_sf_status")) %></ItemTemplate>
                                         <HeaderStyle HorizontalAlign="Center" />
                                         <ItemStyle HorizontalAlign="Center" Width="10%" />
                                     </asp:TemplateField>
                                     <asp:TemplateField HeaderText="Action">
                                         <ItemTemplate>
-                                            <asp:LinkButton ID="btnOpenStd" runat="server" CommandName="OpenStd" CommandArgument='<%# Eval("ssf_id") %>' CssClass="text-primary" ToolTip='<%# If(IsUnitUser(), "Enter your rates on this standard", "Open this standard (edit saves a new version)") %>'>
-                                                <i class='<%# If(IsUnitUser(), "fa fa-pen", "fa fa-eye") %>'></i> <%# If(IsUnitUser(), "Enter rates", "Open") %>
+                                            <asp:LinkButton ID="btnOpenStd" runat="server" CommandName='<%# StdActionCommand(Eval("vendor_sf_id")) %>' CommandArgument='<%# StdActionArg(Eval("ssf_id"), Eval("vendor_sf_id")) %>' CssClass="text-primary" ToolTip='<%# If(IsUnitUser(), "Enter your rates on this standard", "Open this standard (edit saves a new version)") %>'>
+                                                <i class='<%# StdActionIcon(Eval("vendor_sf_status")) %>'></i> <%# StdActionText(Eval("vendor_sf_status")) %>
                                             </asp:LinkButton>
                                         </ItemTemplate>
                                         <HeaderStyle HorizontalAlign="Center" />
@@ -315,6 +316,11 @@
                                                 <HeaderStyle HorizontalAlign="Center" />
                                                 <ItemStyle HorizontalAlign="Center" Width="4%" />
                                             </asp:TemplateField>
+                                            <asp:TemplateField HeaderText="Release Date">
+                                                <ItemTemplate><%# Eval("release_date") %></ItemTemplate>
+                                                <HeaderStyle HorizontalAlign="Center" />
+                                                <ItemStyle HorizontalAlign="Center" Width="6%" />
+                                            </asp:TemplateField>
                                             <asp:TemplateField HeaderText="SKU Price (&#8377;)">
                                                 <ItemTemplate>
                                                     <asp:Label ID="lblSkuPrice" Text='<%# String.Format("{0:0.00}", Eval("sf_sku_price")) %>' runat="server" />
@@ -324,7 +330,7 @@
                                             </asp:TemplateField>
                                             <asp:TemplateField HeaderText="Status">
                                                 <ItemTemplate>
-                                                    <span style='font-weight: 600; color: <%# If(Eval("sf_status").ToString() = "APPROVED", "#28a745", If(Eval("sf_status").ToString() = "REJECTED", "#dc3545", If(Eval("sf_status").ToString() = "PENDING_VENDOR" OrElse Eval("sf_status").ToString() = "SCHEDULED", "#17a2b8", If(Eval("sf_status").ToString() = "PENDING", "#e0a800", "#6c757d")))) %>'><%# Eval("sf_status") %></span>
+                                                    <span style='font-weight: 600; color: <%# If(Eval("sf_status").ToString() = "APPROVED", "#28a745", If(Eval("sf_status").ToString() = "REJECTED", "#dc3545", If(Eval("sf_status").ToString() = "PENDING_VENDOR" OrElse Eval("sf_status").ToString() = "SCHEDULED", "#17a2b8", If(Eval("sf_status").ToString() = "PENDING", "#e0a800", "#6c757d")))) %>'><%# If(Eval("sf_status").ToString() = "SUPERSEDED", "EARLIER OFFER", Eval("sf_status").ToString()) %></span>
                                                 </ItemTemplate>
                                                 <HeaderStyle HorizontalAlign="Center" />
                                                 <ItemStyle HorizontalAlign="Center" Width="7%" />
@@ -446,6 +452,7 @@
                     html += '<td align="left" style="width:12%;"><span class="fm-skel-bar" style="width:' + widths[(r + 1) % 3] + ';"></span></td>';
                     html += '<td align="left" style="width:15%;"><span class="fm-skel-bar" style="width:' + widths[(r + 2) % 3] + ';"></span></td>';
                     html += '<td align="center" style="width:4%;"><span class="fm-skel-bar" style="width:18px;"></span></td>';
+                    html += '<td align="center" style="width:6%;"><span class="fm-skel-bar" style="width:46px;"></span></td>';
                     html += '<td align="right" style="width:6%;"><span class="fm-skel-bar" style="width:46px;"></span></td>';
                     html += '<td align="center" style="width:7%;"><span class="fm-skel-bar" style="width:70%;"></span></td>';
                     html += '<td align="center" style="width:4%;"><span class="fm-skel-bar" style="width:16px;"></span></td>';
@@ -480,6 +487,7 @@
                     '<td align="left" style="width:12%;">' + esc(r.vendor_name) + '</td>' +
                     '<td align="left" style="width:15%;">' + esc(r.Sku_Desc) + '</td>' +
                     '<td align="center" style="width:4%;">' + esc(r.version_text) + '</td>' +
+                    '<td align="center" style="width:6%;">' + esc(r.release_date) + '</td>' +
                     '<td align="right" style="width:6%;">' + esc(r.sf_sku_price) + '</td>' +
                     '<td align="center" style="width:7%;"><span style="font-weight:600;color:' + statusColor(r.sf_status) + ';">' + esc(r.sf_status) + '</span></td>' +
                     '<td align="center" style="width:4%;">' + esc(r.pack_count) + '</td>' +
@@ -511,6 +519,17 @@
             if (typeof Sys !== 'undefined' && Sys.WebForms) {
                 Sys.WebForms.PageRequestManager.getInstance().add_endRequest(resetFormulationScroll);
             }
+        });
+    </script>
+    <%-- 07-12-2026 MUKESH BHAGAT: browser Back brought this page back with the loader of the old click still showing --%>
+    <script type="text/javascript">
+        window.addEventListener('pageshow', function (e) {
+            if (!e.persisted) { return; }       /* only when the browser restores the page as it was left */
+            if (window.Sys && Sys.WebForms && Sys.WebForms.PageRequestManager) {
+                var prm = Sys.WebForms.PageRequestManager.getInstance();
+                if (prm.get_isInAsyncPostBack()) { prm.abortPostBack(); }
+            }
+            document.querySelectorAll('.pageLoader').forEach(function (l) { l.parentNode.style.display = 'none'; });
         });
     </script>
 </asp:Content>

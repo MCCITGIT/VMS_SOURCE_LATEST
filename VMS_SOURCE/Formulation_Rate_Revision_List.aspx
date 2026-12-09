@@ -24,10 +24,61 @@
                         </div>
                     </div>
                     <div class="col-md-3 form-btn-mt">
-                        <asp:LinkButton ID="btnAdd" runat="server" CssClass="btn btn-success btn-sm" ClientIDMode="Static" OnClick="btnAdd_Click" ToolTip="Add">
-                            <i class="fas fa-plus"></i> Add
+                        <asp:LinkButton ID="btnAdd" runat="server" CssClass="btn btn-success btn-sm" ClientIDMode="Static" OnClick="btnAdd_Click" ToolTip="Let a vendor change the rates of an approved formulation">
+                            <i class="fas fa-plus"></i> <asp:Literal ID="litAdd" runat="server" Text="Open rates for revision"></asp:Literal>
                         </asp:LinkButton>
                     </div>
+                </div>
+            </div>
+        </div>
+        <%-- 03-12-2026 MUKESH BHAGAT: rate change requests (vendor -> HO). Vendor: own requests and HO's answer. HO: pending first, with a link to give permission / decline. --%>
+        <div class="card">
+            <div class="mst-panel-header">
+                <div class="mst-panel-header-left">
+                    <span class="mst-panel-icon"><i class="fas fa-inbox"></i></span>
+                    <div>
+                        <h5 class="mst-panel-title">Rate change requests</h5>
+                        <p class="mst-panel-subtitle"><asp:Label ID="lblReqSub" runat="server" Text="Requests from vendors to open an approved formulation for a rate revision"></asp:Label></p>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <asp:GridView BorderWidth="1" CssClass="table table-hover upgradDataGrid" CellSpacing="0" CellPadding="0"
+                        ID="gvRequests" runat="server" AutoGenerateColumns="false" AllowPaging="false"
+                        ShowFooter="false" GridLines="both" EmptyDataText="No requests">
+                        <RowStyle CssClass="tlrowlight" />
+                        <HeaderStyle CssClass="headerGrid" />
+                        <Columns>
+                            <asp:TemplateField HeaderText="S.No">
+                                <ItemTemplate><%# Container.DataItemIndex + 1 %></ItemTemplate>
+                                <ItemStyle HorizontalAlign="Center" VerticalAlign="Middle" Width="5%" />
+                            </asp:TemplateField>
+                            <asp:BoundField DataField="vendor_name" HeaderText="Vendor" ItemStyle-Width="14%" />
+                            <asp:BoundField DataField="sku_description" HeaderText="Formulation" />
+                            <asp:BoundField DataField="current_rate" HeaderText="Current SKU price" DataFormatString="{0:0.00}" ItemStyle-HorizontalAlign="Right" ItemStyle-Width="7%" />
+                            <asp:TemplateField HeaderText="Vendor's reason">
+                                <ItemTemplate><%# Server.HtmlEncode(Convert.ToString(Eval("vendor_remarks"))) %><br /><span class="text-muted" style="font-size: 11px;"><%# Eval("requested_by") %> - <%# Eval("requested_on", "{0:dd/MM/yyyy HH:mm}") %></span></ItemTemplate>
+                                <ItemStyle Width="22%" />
+                            </asp:TemplateField>
+                            <asp:TemplateField HeaderText="Status">
+                                <ItemTemplate><b style='color:<%# If(Convert.ToString(Eval("rcr_status")) = "DECLINED", "#dc3545", If(Convert.ToString(Eval("rcr_status")) = "PERMITTED", "#198754", "#b8860b")) %>'><%# Eval("request_status") %></b></ItemTemplate>
+                                <ItemStyle HorizontalAlign="Center" Width="10%" />
+                            </asp:TemplateField>
+                            <asp:TemplateField HeaderText="HO remark">
+                                <ItemTemplate><%# Server.HtmlEncode(Convert.ToString(Eval("ho_remarks"))) %><%# If(IsDBNull(Eval("decided_by")), "", "<br /><span class='text-muted' style='font-size: 11px;'>" & Server.HtmlEncode(Convert.ToString(Eval("decided_by"))) & " - " & Convert.ToDateTime(Eval("decided_on")).ToString("dd/MM/yyyy HH:mm") & "</span>") %></ItemTemplate>
+                                <ItemStyle Width="20%" />
+                            </asp:TemplateField>
+                            <asp:TemplateField HeaderText="Action">
+                                <ItemTemplate>
+                                    <asp:HyperLink runat="server" CssClass="btn btn-sm btn-primary" Text="Answer" ToolTip="Give permission or decline"
+                                        NavigateUrl='<%# "Formulation_Rate_Revision.aspx?vendor=" & Server.UrlEncode(Convert.ToString(Eval("vendor_code"))) & "&sf=" & Convert.ToString(Eval("sf_id")) %>'
+                                        Visible='<%# IsHoSide() AndAlso Convert.ToString(Eval("rcr_status")) = "REQUESTED" %>'></asp:HyperLink>
+                                </ItemTemplate>
+                                <ItemStyle HorizontalAlign="Center" Width="7%" />
+                            </asp:TemplateField>
+                        </Columns>
+                    </asp:GridView>
                 </div>
             </div>
         </div>
@@ -118,6 +169,14 @@
                                 </ItemTemplate>
                                 <HeaderStyle HorizontalAlign="Center" VerticalAlign="Middle" />
                                 <ItemStyle HorizontalAlign="Center" VerticalAlign="Middle" Width="9%" />
+                            </asp:TemplateField>
+
+                            <asp:TemplateField HeaderText="HO remark">
+                                <ItemTemplate>
+                                    <%# Server.HtmlEncode(Convert.ToString(Eval("permitted_remarks"))) %>
+                                </ItemTemplate>
+                                <HeaderStyle HorizontalAlign="Center" VerticalAlign="Middle" />
+                                <ItemStyle HorizontalAlign="Left" VerticalAlign="Middle" Width="14%" />
                             </asp:TemplateField>
 
                             <asp:TemplateField HeaderText="Open">

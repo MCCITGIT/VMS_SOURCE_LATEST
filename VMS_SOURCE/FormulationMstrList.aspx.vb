@@ -12,12 +12,13 @@ Partial Class FormulationMstrList
 
         If Not IsPostBack Then
             BindDropdown()
+            ddlView.SelectedValue = If(IsUnitUser(), StandardView, "NEGOTIATION")      ' 04-12-2026: vendor opens on the standards to price; HO on what is pending / rejected (needs HO action)
             ' 28-10-2026: the "Material Dept Rate Review" menu opens this list as ?view=MATERIAL = formulations awaiting the comparison
             If String.Equals(Request.QueryString("view"), "MATERIAL", StringComparison.OrdinalIgnoreCase) Then
                 If ddlView.Items.FindByValue(MaterialView) Is Nothing Then ddlView.Items.Insert(0, New ListItem("Awaiting Material Dept comparison", MaterialView))
                 ddlView.SelectedValue = MaterialView
             End If
-            Binddata()
+            tr1.Visible = False : trStd.Visible = False      ' 08-12-2026 MUKESH BHAGAT: no list until Search is pressed
         End If
     End Sub
 
@@ -26,23 +27,92 @@ Partial Class FormulationMstrList
     ''' <summary>List rows for a view mode. MATERIAL is not a mode of the SP: it is the ALL list reduced to status PENDING_MATERIAL.</summary>
     Private Shared Function ListForView(ByVal obj As OPC_VendorClass, ByVal brand As String, ByVal vendor As String, ByVal product As String, ByVal viewMode As String) As DataTable
         Dim material As Boolean = String.Equals(viewMode, MaterialView, StringComparison.OrdinalIgnoreCase)
-        Dim ds As DataSet = obj.ListSkuFormulation(brand, vendor, product, "N", If(material, "ALL", viewMode))
+        ' 08-12-2026 MUKESH BHAGAT: INACTIVE, like MATERIAL, is the full list reduced to one status
+        Dim onlyStatus As String = If(material, "PENDING_MATERIAL", If(String.Equals(viewMode, "INACTIVE", StringComparison.OrdinalIgnoreCase), "INACTIVE", ""))
+        Dim ds As DataSet = obj.ListSkuFormulation(brand, vendor, product, "N", If(onlyStatus <> "", "ALL", viewMode))
         Dim table As DataTable = RmGridHelper.GetTable(ds)
-        If material AndAlso table IsNot Nothing AndAlso table.Columns.Contains("sf_status") Then
-            Dim rows() As DataRow = table.Select("sf_status = 'PENDING_MATERIAL'")
+        If onlyStatus <> "" AndAlso table IsNot Nothing AndAlso table.Columns.Contains("sf_status") Then
+            Dim rows() As DataRow = table.Select("sf_status = '" & onlyStatus & "'")
             table = If(rows.Length > 0, rows.CopyToDataTable(), table.Clone())
+        End If
+        If table IsNot Nothing Then
+            ' 08-12-2026 MUKESH BHAGAT: brand without its code; release date = date the release takes effect (none while under negotiation)
+            RemoveBrandCode(table, "sf_brand_code")
+            table.Columns.Add("release_date", GetType(String))
+            For Each r As DataRow In table.Rows
+                r("release_date") = If(IsDBNull(r("sf_release_no")) OrElse IsDBNull(r("sf_valid_from")), "-", Convert.ToDateTime(r("sf_valid_from")).ToString("dd/MM/yyyy"))
+            Next
         End If
         Return table
     End Function
+
+    Private Shared Sub RemoveBrandCode(ByVal table As DataTable, ByVal codeColumn As String)
+        If Not table.Columns.Contains("brand_name") OrElse Not table.Columns.Contains(codeColumn) Then Exit Sub
+        table.Columns("brand_name").ReadOnly = False
+        For Each r As DataRow In table.Rows
+            Dim name As String = Convert.ToString(r("brand_name")).Trim()
+            Dim tail As String = "-" & Convert.ToString(r(codeColumn)).Trim()
+            If name.EndsWith(tail, StringComparison.OrdinalIgnoreCase) Then r("brand_name") = name.Substring(0, name.Length - tail.Length)
+        Next
+    End Sub
     Protected Function IsUnitUser() As Boolean
         Return userInfo.userGroupCodeEntity = Constant.UserFormAccess.UNIT
     End Function
 
     Private Const StandardView As String = "STANDARD"
 
+    ''' <summary>04-12-2026: plain words for the status of the vendor's own formulation of a standard.</summary>
+    Protected Function OwnStatusText(ByVal status As Object) As String
+        Select Case Convert.ToString(status).Trim().ToUpperInvariant()
+            Case "" : Return "Not yet priced"
+            Case "PENDING" : Return "Submitted - waiting for HO"
+            Case "PENDING_MATERIAL" : Return "With HO (under review)"
+            Case "PENDING_HO" : Return "Waiting for HO decision"
+            Case "PENDING_VENDOR" : Return "HO revised the rate - your reply needed"
+            Case "REJECTED" : Return "Rejected by HO - resubmit"
+            Case "APPROVED" : Return "Approved - in force"
+            Case "SCHEDULED" : Return "Approved - starts on its effective date"
+            Case Else : Return "You have one (" & Convert.ToString(status).Trim() & ")"
+        End Select
+    End Function
+
+    ''' <summary>The action of a standard row. A vendor who already has a formulation of it opens THAT one (a second one must never be started: it would replace the pending one).</summary>
+    Protected Function StdActionCommand(ByVal vendorSfId As Object) As String
+        Return If(IsUnitUser() AndAlso ParseId(vendorSfId) > 0, "OpenOwn", "OpenStd")
+    End Function
+
+    Protected Function StdActionArg(ByVal ssfId As Object, ByVal vendorSfId As Object) As String
+        Return If(IsUnitUser() AndAlso ParseId(vendorSfId) > 0, Convert.ToString(ParseId(vendorSfId)), Convert.ToString(ssfId))
+    End Function
+
+    Protected Function StdActionText(ByVal vendorStatus As Object) As String
+        If Not IsUnitUser() Then Return "Open"
+        Select Case Convert.ToString(vendorStatus).Trim().ToUpperInvariant()
+            Case "" : Return "Enter rates"
+            Case "PENDING_VENDOR" : Return "Respond"
+            Case "REJECTED" : Return "Open / resubmit"
+            Case Else : Return "View"
+        End Select
+    End Function
+
+    Protected Function StdActionIcon(ByVal vendorStatus As Object) As String
+        If Not IsUnitUser() Then Return "fa fa-eye"
+        Select Case Convert.ToString(vendorStatus).Trim().ToUpperInvariant()
+            Case "" : Return "fa fa-pen"
+            Case "PENDING_VENDOR", "REJECTED" : Return "fa fa-reply"
+            Case Else : Return "fa fa-eye"
+        End Select
+    End Function
+
+    Private Shared Function ParseId(ByVal o As Object) As Integer
+        Dim i As Integer = 0
+        If o IsNot Nothing AndAlso Not IsDBNull(o) Then Integer.TryParse(Convert.ToString(o), i)
+        Return i
+    End Function
+
     ''' <summary>"Vendors priced" cell of the Standard view: HO sees how many vendors already have a formulation of it; a vendor sees whether it has one.</summary>
-    Protected Function StandardUsageText(ByVal vendorsUsed As Object, ByVal vendorHas As Object) As String
-        If IsUnitUser() Then Return If(Convert.ToString(vendorHas) = "Y", "You have one", "Not yet priced")
+    Protected Function StandardUsageText(ByVal vendorsUsed As Object, ByVal vendorStatus As Object) As String
+        If IsUnitUser() Then Return OwnStatusText(vendorStatus)
         Return Convert.ToString(vendorsUsed)
     End Function
 
@@ -51,8 +121,21 @@ Partial Class FormulationMstrList
         tr1.Visible = False : trStd.Visible = True
         Dim vendorCode As String = If(IsUnitUser(), Convert.ToString(userInfo.userBranchEntity).Trim(), "")
         Dim ds As DataSet = New OPC_VendorClass().ListStdFormulations(ddlBrand.SelectedValue, hdnProductCode.Value, vendorCode)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then
+            Dim tb As DataTable = ds.Tables(0)
+            If Not tb.Columns.Contains("vendor_sf_id") Then tb.Columns.Add("vendor_sf_id", GetType(Integer))
+            If Not tb.Columns.Contains("vendor_sf_status") Then tb.Columns.Add("vendor_sf_status", GetType(String))
+            If vendorCode <> "" Then
+                Dim own As DataTable = New OPC_VendorClass().GetVendorCurrentPerStandard(vendorCode)
+                For Each r As DataRow In tb.Rows
+                    Dim m() As DataRow = own.Select("brand_code = '" & Convert.ToString(r("ssf_brand_code")).Replace("'", "''") & "' AND product_code = '" & Convert.ToString(r("ssf_product_code")).Replace("'", "''") & "' AND shade_code = '" & Convert.ToString(r("ssf_shade_code")).Replace("'", "''") & "'")
+                    If m.Length > 0 Then r("vendor_sf_id") = Convert.ToInt32(m(0)("sf_id")) : r("vendor_sf_status") = Convert.ToString(m(0)("sf_status")).Trim()
+                Next
+            End If
+        End If
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then RemoveBrandCode(ds.Tables(0), "ssf_brand_code")
         RmGridHelper.BindPaged(gvStandardList, ds)
-        lblStdSub.Text = If(IsUnitUser(), "Standards inside your Vendor Scope. Click 'Enter rates': the raw materials and percentages arrive locked, you enter your prices and packaging.",
+        lblStdSub.Text = If(IsUnitUser(), "Standards inside your Vendor Scope. Click 'Enter rates' to price one: the raw materials and percentages arrive locked, you enter your prices and packaging. A standard you have already priced opens your own formulation instead.",
                                           "The raw materials and percentages HO defined, one row per brand / product / shade. Open one to change it - saving creates a new version.")
     End Sub
 
@@ -62,6 +145,11 @@ Partial Class FormulationMstrList
     End Sub
 
     Protected Sub gvStandardList_RowCommand(sender As Object, e As GridViewCommandEventArgs) Handles gvStandardList.RowCommand
+        If e.CommandName = "OpenOwn" Then
+            Dim own As Integer = 0
+            If Integer.TryParse(Convert.ToString(e.CommandArgument), own) AndAlso own > 0 Then Response.Redirect("Product_Formulation.aspx?id=" & own, False) : Context.ApplicationInstance.CompleteRequest()
+            Exit Sub
+        End If
         If e.CommandName <> "OpenStd" Then Exit Sub
         Dim id As Integer = 0
         If Not Integer.TryParse(Convert.ToString(e.CommandArgument), id) OrElse id <= 0 Then Exit Sub
@@ -112,12 +200,12 @@ Partial Class FormulationMstrList
 
         Try
             Dim obj As New OPC_VendorClass()
-            Dim ds As DataSet = obj.GetProduct(prefixText.Trim())
+            Dim ds As DataSet = obj.GetStdProductSearch(prefixText.Trim(), 0)      ' 08-12-2026 MUKESH BHAGAT: one line per product
 
             If Not ds Is Nothing AndAlso ds.Tables.Count > 0 AndAlso Not ds.Tables(0) Is Nothing Then
                 For Each dr As DataRow In ds.Tables(0).Rows
                     Dim productCode As String = Convert.ToString(dr("product_code")).Trim()
-                    Dim productName As String = Convert.ToString(dr("product_name")).Trim()
+                    Dim productName As String = System.Text.RegularExpressions.Regex.Replace(Convert.ToString(dr("product_name")).Trim(), "\s*\((\s*[\d.]+\s+[A-Za-z]+\s*,?)+\)$", "")
 
                     If productName <> "" AndAlso productCode <> "" Then
                         productDetails.Add(AjaxControlToolkit.AutoCompleteExtender.CreateAutoCompleteItem(productName, productCode))
@@ -295,6 +383,7 @@ Partial Class FormulationMstrList
                     .vendor_name = Convert.ToString(r("vendor_name")),
                     .Sku_Desc = Convert.ToString(r("Sku_Desc")),
                     .version_text = Convert.ToString(r("version_text")),
+                    .release_date = Convert.ToString(r("release_date")),
                     .sf_sku_price = FormatSkuPrice(r("sf_sku_price")),
                     .sf_status = Convert.ToString(r("sf_status")),
                     .pack_count = Convert.ToString(r("pack_count"))
