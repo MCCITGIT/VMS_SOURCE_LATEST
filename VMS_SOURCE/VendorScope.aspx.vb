@@ -8,6 +8,7 @@ Imports System.Collections.Generic
 ' Modified-by MUKESH BHAGAT 19-10-2026: packs are declared SHADE-WISE - one row per shade with its own pack list, so
 '                                        Product_Formulation can offer exactly the packs of the shade that is picked.
 ' Modified-by MUKESH BHAGAT 08-12-2026: vendor U25 is hidden on this page (dropdown and list); its data is not touched.
+' Modified-by MUKESH BHAGAT 08-12-2026: Brand filter; the list is shown only after Search.
 ' HO declares what each FG vendor makes: vertical > product > shades (none ticked = all) > packs per shade (none = all).
 Partial Class VendorScope
     Inherits System.Web.UI.Page
@@ -30,11 +31,12 @@ Partial Class VendorScope
 
     Protected Sub Page_Load(ByVal sender As Object, ByVal e As System.EventArgs) Handles Me.Load
         CheckLogin()
-        aceProductSearch.ContextKey = ddlVertical.SelectedValue      ' product autocomplete searches inside the selected vertical
+        aceProductSearch.ContextKey = ddlVertical.SelectedValue & "|" & ddlBrand.SelectedValue      ' product autocomplete: selected vertical, limited to the brand's products
         If Not IsPostBack Then
             BindVendor()
+            BindBrand()
             BindVertical()
-            BindGrid()
+            pnlList.Visible = False      ' no list until Search is pressed
         End If
     End Sub
 
@@ -46,7 +48,11 @@ Partial Class VendorScope
         Dim items As New List(Of String)()
         If String.IsNullOrWhiteSpace(prefixText) OrElse prefixText.Trim().Length < 3 OrElse String.IsNullOrWhiteSpace(contextKey) Then Return items.ToArray()
         Try
-            Dim ds As DataSet = New OPC_VendorClass().GetScopeProducts(contextKey.Trim(), prefixText.Trim())
+            Dim ctx() As String = contextKey.Split("|"c)      ' "vertical|brand id"
+            If ctx(0).Trim() = "" Then Return items.ToArray()
+            Dim brandId As Integer = 0
+            If ctx.Length > 1 Then Integer.TryParse(ctx(1), brandId)
+            Dim ds As DataSet = New OPC_VendorClass().GetScopeProducts(ctx(0).Trim(), prefixText.Trim(), brandId)
             If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then
                 For Each dr As DataRow In ds.Tables(0).Rows
                     Dim code As String = Convert.ToString(dr("prd_code")).Trim()
@@ -78,6 +84,18 @@ Partial Class VendorScope
         Dim hidden As ListItem = ddlVendor.Items.FindByValue(HiddenVendor)
         If hidden IsNot Nothing Then ddlVendor.Items.Remove(hidden)
         ddlVendor.Items.Insert(0, New ListItem(Constant.Common.Selec, String.Empty, True))
+    End Sub
+
+    Private Sub BindBrand()
+        Dim ds As DataSet = New OPC_VendorClass().BindBrandMasterList()
+        ddlBrand.Items.Clear()
+        If HasRows(ds) Then
+            ddlBrand.DataSource = ds.Tables(0)
+            ddlBrand.DataTextField = "brand_name"
+            ddlBrand.DataValueField = "brand_id"
+            ddlBrand.DataBind()
+        End If
+        ddlBrand.Items.Insert(0, New ListItem(Constant.Common.Selec, String.Empty, True))
     End Sub
 
     Private Sub BindVertical()
@@ -173,8 +191,19 @@ Partial Class VendorScope
     End Sub
 
     Private Sub BindGrid()
-        ' always every vendor: changing the vendor in the form must not empty or reload anything
-        Dim ds As DataSet = New OPC_VendorClass().GetScopeList("", "Y")
+        ' the filters are those of the last Search: changing a field of the form must not empty or reload the list
+        If ViewState("fVendor") Is Nothing Then Exit Sub
+        pnlList.Visible = True
+        Dim brandId As Integer = 0
+        Integer.TryParse(Convert.ToString(ViewState("fBrand")), brandId)
+        Dim ds As DataSet = New OPC_VendorClass().GetScopeList(Convert.ToString(ViewState("fVendor")), "Y", brandId)
+        Dim sbl As String = Convert.ToString(ViewState("fVertical")), prd As String = Convert.ToString(ViewState("fProduct"))
+        If HasRows(ds) AndAlso (sbl <> "" OrElse prd <> "") Then
+            For Each r As DataRow In ds.Tables(0).Select()
+                If (sbl <> "" AndAlso Not String.Equals(Convert.ToString(r("vs_sbl")).Trim(), sbl, StringComparison.OrdinalIgnoreCase)) OrElse
+                   (prd <> "" AndAlso Not String.Equals(Convert.ToString(r("vs_prd_code")).Trim(), prd, StringComparison.OrdinalIgnoreCase)) Then ds.Tables(0).Rows.Remove(r)
+            Next
+        End If
         If HasRows(ds) Then
             For Each r As DataRow In ds.Tables(0).Select("vs_vendor_code = '" & HiddenVendor & "'")
                 ds.Tables(0).Rows.Remove(r)
@@ -182,7 +211,7 @@ Partial Class VendorScope
         End If
         gvScope.DataSource = If(HasRows(ds), ds.Tables(0), Nothing)
         gvScope.DataBind()
-        litListSub.Text = If(HasRows(ds), ds.Tables(0).Rows.Count & " active scope(s) across all vendors. Edit opens one in the form above.", "No scope declared yet.")
+        litListSub.Text = If(HasRows(ds), ds.Tables(0).Rows.Count & " active scope(s) found. Edit opens one in the form above.", "No scope found for this search.")
     End Sub
 #End Region
 
@@ -191,11 +220,22 @@ Partial Class VendorScope
         BindShadePacks()
     End Sub
 
+    ''' <summary>Lists the declared scopes matching whatever is filled in the form (nothing filled = all).</summary>
+    Protected Sub btnSearch_Click(sender As Object, e As EventArgs)
+        ClearValidation()
+        ViewState("fVendor") = ddlVendor.SelectedValue
+        ViewState("fBrand") = ddlBrand.SelectedValue
+        ViewState("fVertical") = ddlVertical.SelectedValue
+        ViewState("fProduct") = hdnProductCode.Value.Trim()
+        BindGrid()
+    End Sub
+
     Protected Sub btnSave_Click(sender As Object, e As EventArgs)
         ClearValidation()
         Dim ok As Boolean = True
         If ddlVendor.SelectedValue = "" Then valVendor.Text = "Please select Vendor." : ok = False
         If ddlVertical.SelectedValue = "" Then valVertical.Text = "Please select Vertical." : ok = False
+        If ddlBrand.SelectedValue = "" AndAlso hdnNoBrand.Value <> "1" Then valBrand.Text = "Please select Brand." : ok = False
         If hdnProductCode.Value.Trim() = "" Then valProduct.Text = "Please select Product from the list." : ok = False
         If Not ok Then Exit Sub
 
@@ -265,7 +305,15 @@ Partial Class VendorScope
         Dim prd As String = Convert.ToString(h("vs_prd_code")).Trim()
         If ddlVendor.Items.FindByValue(vendor) IsNot Nothing Then ddlVendor.SelectedValue = vendor
         If ddlVertical.Items.FindByValue(sbl) IsNot Nothing Then ddlVertical.SelectedValue = sbl
-        aceProductSearch.ContextKey = sbl
+        ddlBrand.ClearSelection()
+        For Each li As ListItem In ddlBrand.Items       ' the brand is not stored with the scope: pick the brand this product is linked to
+            If li.Value <> "" Then
+                Dim dsB As DataSet = obj.GetScopeProducts(sbl, prd, Convert.ToInt32(li.Value))
+                If HasRows(dsB) AndAlso dsB.Tables(0).Select("prd_code = '" & prd.Replace("'", "''") & "'").Length > 0 Then li.Selected = True : Exit For
+            End If
+        Next
+        hdnNoBrand.Value = If(ddlBrand.SelectedValue = "", "1", "")      ' an older scope whose product is linked to no brand can still be edited and saved
+        aceProductSearch.ContextKey = sbl & "|" & ddlBrand.SelectedValue
 
         ' product text = "code-description" from the same lookup the autocomplete uses
         hdnProductCode.Value = prd
@@ -307,6 +355,8 @@ Partial Class VendorScope
     Private Sub ClearForm()
         ClearValidation()
         ddlVertical.ClearSelection()
+        ddlBrand.ClearSelection()
+        hdnNoBrand.Value = ""
         aceProductSearch.ContextKey = ""
         txtProductSearch.Text = ""
         hdnProductCode.Value = ""
@@ -318,6 +368,7 @@ Partial Class VendorScope
     Private Sub ClearValidation()
         valVendor.Text = ""
         valVertical.Text = ""
+        valBrand.Text = ""
         valProduct.Text = ""
         lblErrorMessage.Text = ""
     End Sub

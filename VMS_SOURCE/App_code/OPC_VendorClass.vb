@@ -80,9 +80,25 @@ Public Class OPC_VendorClass
         DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_get_brand_master_list]", Data.CommandType.StoredProcedure)
         Return DS
     End Function
+    ' 08-12-2026 MUKESH BHAGAT: some procedures return the brand as "name-code"; screens show the name only
+    Public Shared Function BrandWithoutCode(ByVal name As Object, ByVal code As Object) As String
+        Dim text As String = Convert.ToString(name).Trim()
+        Dim tail As String = "-" & Convert.ToString(code).Trim()
+        If text.EndsWith(tail, StringComparison.OrdinalIgnoreCase) Then Return text.Substring(0, text.Length - tail.Length)
+        Return text
+    End Function
     Function BindBrandMasterList() As DataSet
         Dim DS As System.Data.DataSet
         DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_bind_brand_list]", Data.CommandType.StoredProcedure)
+        ' 08-12-2026 MUKESH BHAGAT: brand dropdowns show the name without the "-code" the procedure adds
+        If DS IsNot Nothing AndAlso DS.Tables.Count > 0 AndAlso DS.Tables(0).Columns.Contains("brand_name") AndAlso DS.Tables(0).Columns.Contains("brand_id") Then
+            DS.Tables(0).Columns("brand_name").ReadOnly = False
+            For Each r As System.Data.DataRow In DS.Tables(0).Rows
+                Dim name As String = Convert.ToString(r("brand_name")).Trim()
+                Dim tail As String = "-" & Convert.ToString(r("brand_id")).Trim()
+                If name.EndsWith(tail, StringComparison.OrdinalIgnoreCase) Then r("brand_name") = name.Substring(0, name.Length - tail.Length)
+            Next
+        End If
         Return DS
     End Function
 #End Region
@@ -2117,8 +2133,10 @@ Public Class OPC_VendorClass
         Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_vendor_scope_lookup_vertical]", CommandType.StoredProcedure)
     End Function
 
-    Function GetScopeProducts(ByVal sbl As String, ByVal searchKey As String) As DataSet
+    ' 08-12-2026 MUKESH BHAGAT: optional brand (limits to its Brand Product Linking)
+    Function GetScopeProducts(ByVal sbl As String, ByVal searchKey As String, Optional ByVal brandId As Integer = 0) As DataSet
         Dim p() As SqlParameter = {ScopeParam("@sbl", sbl), ScopeParam("@search_key", searchKey)}
+        If brandId > 0 Then p = New SqlParameter() {p(0), p(1), New SqlParameter("@brand_id", SqlDbType.Int) With {.Value = brandId}}
         Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_vendor_scope_lookup_product]", CommandType.StoredProcedure, p)
     End Function
 
@@ -2127,8 +2145,9 @@ Public Class OPC_VendorClass
         Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_vendor_scope_lookup_pack]", CommandType.StoredProcedure, p)
     End Function
 
-    Function GetScopeList(ByVal vendorCode As String, ByVal activeOnly As String) As DataSet
+    Function GetScopeList(ByVal vendorCode As String, ByVal activeOnly As String, Optional ByVal brandId As Integer = 0) As DataSet
         Dim p() As SqlParameter = {ScopeParam("@vendor_code", vendorCode), ScopeParam("@active_only", activeOnly, 1)}
+        If brandId > 0 Then p = New SqlParameter() {p(0), p(1), New SqlParameter("@brand_id", SqlDbType.Int) With {.Value = brandId}}
         Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_vendor_scope_list]", CommandType.StoredProcedure, p)
     End Function
 

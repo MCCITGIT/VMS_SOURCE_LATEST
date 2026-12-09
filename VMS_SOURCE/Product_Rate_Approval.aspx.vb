@@ -42,6 +42,14 @@ Partial Class Product_Rate_Approval
                 Exit Sub
             End If
             Dim h As DataRow = ds.Tables(0).Rows(0)
+            ' 08-12-2026 MUKESH BHAGAT: only the negotiation (cycle) of the version that was opened, not every release of the SKU
+            Dim opened() As DataRow = ds.Tables(1).Select("sf_id = " & sfId)
+            If opened.Length > 0 Then
+                Dim cycle As Integer = Convert.ToInt32(opened(0)("sf_cycle_no"))
+                For Each other As DataRow In ds.Tables(1).Select("sf_cycle_no <> " & cycle)
+                    ds.Tables(1).Rows.Remove(other)
+                Next
+            End If
             ' a unit (vendor) user may only see the history of its own vendor's formulations
             If userInfo.userGroupCodeEntity = Constant.UserFormAccess.UNIT AndAlso
                Not String.Equals(Convert.ToString(h("sf_vendor_code")).Trim(), Convert.ToString(userInfo.userBranchEntity).Trim(), StringComparison.OrdinalIgnoreCase) Then
@@ -50,10 +58,10 @@ Partial Class Product_Rate_Approval
                 Exit Sub
             End If
             litSku.Text = Server.HtmlEncode(Convert.ToString(h("sf_product_code")) & " - " & Convert.ToString(h("product_name")))
-            litBrand.Text = Server.HtmlEncode(Convert.ToString(h("brand_name")) & " (" & Convert.ToString(h("sf_brand_code")) & ")")
+            litBrand.Text = Server.HtmlEncode(OPC_VendorClass.BrandWithoutCode(h("brand_name"), h("sf_brand_code")))
             litVendor.Text = Server.HtmlEncode(Convert.ToString(h("vendor_name")) & " (" & Convert.ToString(h("sf_vendor_code")) & ")")
             litReleases.Text = Convert.ToString(h("release_count"))
-            litRows.Text = Convert.ToString(h("row_count"))
+            litRows.Text = ds.Tables(1).Rows.Count.ToString()
             If IsDBNull(h("active_sf_id")) Then
                 litActive.Text = "No approved release yet - formulation is still under negotiation."
             Else

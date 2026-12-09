@@ -41,6 +41,15 @@ Partial Class Product_Formulation
         If CanSeeInternal() AndAlso Not IsStdMode() Then pfSectionEntry.Attributes("class") = "pf-section pf-has-internal"      ' room for the two internal columns
         divFreight.Visible = FreightAllowed()          ' freight only for vendors onboarded with freight = Y
         ApplyModeUi()
+        If LastSentRates().Count > 0 Then pfSectionEntry.Attributes("class") = Convert.ToString(pfSectionEntry.Attributes("class")).Replace(" pf-has-sent", "") & " pf-has-sent"      ' one more column: narrower ones
+        LastApprovedRates()
+        litLastPack.Text = ""      ' 09-12-2026: the figures now sit beside each pack's entry fields (Last sent / Last approved columns)
+        ' 09-12-2026 MUKESH BHAGAT: when the pack list is locked (view / revision) only the packs of this version are listed - not the other sizes of the scope
+        If Not cblPacks.Enabled Then
+            For i As Integer = cblPacks.Items.Count - 1 To 0 Step -1
+                If Not cblPacks.Items(i).Selected AndAlso cblPacks.Items.Cast(Of ListItem)().Any(Function(x) x.Selected) Then cblPacks.Items.RemoveAt(i)
+            Next
+        End If
     End Sub
 
     ''' <summary>HO standard formulation mode (02-11-2026): an HO / SYSADMIN user on the page without ?id (the old "new formulation" entry).
@@ -56,6 +65,7 @@ Partial Class Product_Formulation
     ''' <summary>What the page shows in each mode. Runs in PreRender, after every event has been handled.</summary>
     Private Sub ApplyModeUi()
         Dim std As Boolean = IsStdMode()
+        pfSectionRemarks.Visible = Not std
         Dim isNew As Boolean = ParseInteger(hdnId.Value) = 0
         For Each col As DataControlField In gvVendorRawMat.Columns
             If col.HeaderText.StartsWith("Price") Then col.Visible = Not std            ' the standard has no price
@@ -85,6 +95,7 @@ Partial Class Product_Formulation
 
     Protected Sub Page_Load(ByVal sender As Object, ByVal e As System.EventArgs) Handles Me.Load
         CheckLogin()
+        Page.MaintainScrollPositionOnPostBack = True      ' 09-12-2026 MUKESH BHAGAT: ticking a pack / adding a line reloads the page - stay where the user was, not the top
         btnSubmit.Attributes.Add("onclick", "return validateSubmitAll();")
         btnAdd.Attributes.Add("onclick", "return validateAddRow();")
 
@@ -172,7 +183,8 @@ Partial Class Product_Formulation
             If Not ds Is Nothing AndAlso ds.Tables.Count > 0 AndAlso Not ds.Tables(0) Is Nothing Then
                 For Each dr As DataRow In ds.Tables(0).Rows
                     Dim productCode As String = Convert.ToString(dr("product_code")).Trim()
-                    Dim productName As String = Convert.ToString(dr("product_name")).Trim()
+                    ' 08-12-2026 MUKESH BHAGAT: without the "(1 K, 5 K, ...)" pack list
+                    Dim productName As String = System.Text.RegularExpressions.Regex.Replace(Convert.ToString(dr("product_name")).Trim(), "\s*\((\s*[\d.]+\s+[A-Za-z]+\s*,?)+\)$", "")
                     Dim sku_code As String = If(dr.Table.Columns.Contains("sku_code"), Convert.ToString(dr("sku_code")).Trim(), String.Empty)
                     If productName <> "" AndAlso productCode <> "" Then
                         productDetails.Add(AjaxControlToolkit.AutoCompleteExtender.CreateAutoCompleteItem(productName, productCode & "|" & sku_code))
@@ -349,6 +361,11 @@ Partial Class Product_Formulation
             If lastCol.HeaderText.StartsWith("Last approved") Then lastCol.Visible = showLast
         Next
         tdLastEntry.Visible = showLast
+        Dim showSent As Boolean = LastSentRates().Count > 0
+        For Each sentCol As DataControlField In gvVendorRawMat.Columns
+            If sentCol.HeaderText.StartsWith("Last sent") Then sentCol.Visible = showSent
+        Next
+        tdSentEntry.Visible = showSent
         gvVendorRawMat.DataSource = dt
         gvVendorRawMat.DataBind()
         ' 07-12-2026 MUKESH BHAGAT: on a saved version SetEditable decides - re-binding must not show Submit to someone who cannot edit
@@ -371,7 +388,195 @@ Partial Class Product_Formulation
         Return Math.Round(total * (1 + lossPct / 100D), 4)
     End Function
 
+    ' ---- 08-12-2026 MUKESH BHAGAT: the version sent just before the opened one, in the same negotiation ----
+    Private lastSent As Dictionary(Of String, Decimal)
+    Private lastSentSku As String = ""
+    Private lastSentUser As String = ""
+    Private lastSentPackHtml As String = ""      ' packaging of that version, as a table
+
+    ' 09-12-2026 MUKESH BHAGAT: packaging figures of the last sent / last approved version, shown beside each pack's entry fields
+    Private Class PackRef
+        Public Proc As Decimal
+        Public Margin As Decimal
+        Public Total As Decimal
+        Public Lines As New Dictionary(Of String, Decimal)(StringComparer.OrdinalIgnoreCase)
+    End Class
+    Private sentPack As New Dictionary(Of String, PackRef)(StringComparer.OrdinalIgnoreCase)
+    Private appPack As New Dictionary(Of String, PackRef)(StringComparer.OrdinalIgnoreCase)
+    Private curPackTotal As New Dictionary(Of String, Decimal)(StringComparer.OrdinalIgnoreCase)
+
+    Protected Function ShowSentPack() As Boolean
+        LastSentRates()
+        Return sentPack.Count > 0
+    End Function
+
+    Protected Function ShowAppPack() As Boolean
+        LastApprovedRates()
+        Return appPack.Count > 0
+    End Function
+
+    Private Shared Function PackKey(ByVal pack As Object) As String
+        Return Convert.ToString(pack).Trim()
+    End Function
+
+    ''' <summary>One figure of a pack: field = proc | margin | total.</summary>
+    Protected Function PackFigText(ByVal pack As Object, ByVal field As String, ByVal sent As Boolean) As String
+        If sent Then LastSentRates() Else LastApprovedRates()
+        Dim d As Dictionary(Of String, PackRef) = If(sent, sentPack, appPack)
+        Dim r As PackRef = Nothing
+        If Not d.TryGetValue(PackKey(pack), r) Then Return "<span class='pf-muted'>-</span>"
+        Dim inv As CultureInfo = CultureInfo.InvariantCulture
+        Select Case field
+            Case "proc" : Return r.Proc.ToString("0.00", inv)
+            Case "margin" : Return r.Margin.ToString("0.##", inv)
+            Case Else
+                Dim html As String = "<b>" & r.Total.ToString("0.00", inv) & "</b>"
+                Dim now As Decimal = 0D
+                If sent AndAlso curPackTotal.TryGetValue(PackKey(pack), now) AndAlso now <> r.Total Then
+                    Dim diff As Decimal = now - r.Total
+                    html &= "<span class='pf-sent-note " & If(diff > 0D, "up'>now &#9650; +", "down'>now &#9660; -") & Math.Abs(diff).ToString("0.00", inv) & "</span>"
+                End If
+                Return html
+        End Select
+    End Function
+
+    ''' <summary>Amount of one packaging cost line in the other version; c = the line's repeater item (its pack is the outer item).</summary>
+    Protected Function PackLineFigText(ByVal c As Object, ByVal costName As Object, ByVal sent As Boolean) As String
+        If sent Then LastSentRates() Else LastApprovedRates()
+        Dim d As Dictionary(Of String, PackRef) = If(sent, sentPack, appPack)
+        Dim outer As RepeaterItem = DirectCast(DirectCast(c, RepeaterItem).NamingContainer.NamingContainer, RepeaterItem)
+        Dim r As PackRef = Nothing
+        Dim amt As Decimal = 0D
+        If d.TryGetValue(PackKey(DataBinder.Eval(outer.DataItem, "pack_size")), r) AndAlso r.Lines.TryGetValue(Convert.ToString(costName).Trim(), amt) Then
+            Return amt.ToString("0.00", CultureInfo.InvariantCulture)
+        End If
+        Return "<span class='pf-muted'>-</span>"
+    End Function
+
+    ''' <summary>Rates of the previous version of this negotiation: the vendor sees what it sent before HO revised, and HO what it
+    ''' sent before the vendor answered. Empty for a first offer and for approved / closed versions.</summary>
+    Private Function LastSentRates() As Dictionary(Of String, Decimal)
+        If lastSent Is Nothing Then
+            lastSent = New Dictionary(Of String, Decimal)(StringComparer.OrdinalIgnoreCase)
+            Dim sfId As Integer = ParseInteger(hdnId.Value)
+            If sfId > 0 AndAlso Not IsStdMode() Then
+                Dim obj As New OPC_VendorClass()
+                Dim cur As DataSet = obj.GetSkuFormulation(sfId)
+                If cur IsNot Nothing AndAlso cur.Tables.Count > 0 AndAlso cur.Tables(0).Rows.Count > 0 Then
+                    Dim h As DataRow = cur.Tables(0).Rows(0)
+                    Dim status As String = Convert.ToString(h("sf_status")).Trim().ToUpperInvariant()
+                    Dim prevId As Integer = ParseInteger(Convert.ToString(h("sf_prev_sf_id")))
+                    If prevId > 0 AndAlso (status.StartsWith("PENDING") OrElse status = "REJECTED") Then
+                        Dim prev As DataSet = obj.GetSkuFormulation(prevId)
+                        If prev IsNot Nothing AndAlso prev.Tables.Count > 1 AndAlso prev.Tables(0).Rows.Count > 0 Then
+                            Dim p As DataRow = prev.Tables(0).Rows(0)
+                            If Convert.ToString(p("sf_cycle_no")) = Convert.ToString(h("sf_cycle_no")) Then
+                                For Each r As DataRow In prev.Tables(1).Rows
+                                    lastSent(Convert.ToString(r("sfd_rawmat_code")).Trim()) = Convert.ToDecimal(r("sfd_price"))
+                                Next
+                                lastSentSku = Convert.ToDecimal(p("sf_sku_price")).ToString("0.00", CultureInfo.InvariantCulture)
+                                lastSentUser = "sent by " & Convert.ToString(p("created_by")).Trim()
+                                lastSentPackHtml = SentPackTable(prev, cur)
+                                If prev.Tables.Count > 3 Then
+                                    For Each pr As DataRow In prev.Tables(2).Rows
+                                        Dim ref As New PackRef()
+                                        ref.Proc = Convert.ToDecimal(pr("pch_processing_fee")) : ref.Margin = Convert.ToDecimal(pr("pch_margin_pct")) : ref.Total = Convert.ToDecimal(pr("pch_total"))
+                                        For Each l As DataRow In prev.Tables(3).Select("pcd_hdr_id = " & Convert.ToInt32(pr("pch_id")))
+                                            ref.Lines(Convert.ToString(l("pcd_cost_name")).Trim()) = Convert.ToDecimal(l("pcd_amount"))
+                                        Next
+                                        sentPack(PackKey(pr("pch_pack_size"))) = ref
+                                    Next
+                                    If cur.Tables.Count > 2 Then
+                                        For Each cr As DataRow In cur.Tables(2).Rows
+                                            curPackTotal(PackKey(cr("pch_pack_size"))) = Convert.ToDecimal(cr("pch_total"))
+                                        Next
+                                    End If
+                                End If
+                            End If
+                        End If
+                    End If
+                End If
+            End If
+        End If
+        Return lastSent
+    End Function
+
+    ''' <summary>08-12-2026 MUKESH BHAGAT: packaging of the previous version (opc_sku_formulation_get: 2 = packs, 3 = cost lines),
+    ''' with the change of this version's saved price per kg.</summary>
+    Private Function SentPackTable(ByVal prev As DataSet, ByVal cur As DataSet) As String
+        If prev.Tables.Count < 4 OrElse prev.Tables(2).Rows.Count = 0 Then Return ""
+        Dim inv As CultureInfo = CultureInfo.InvariantCulture
+        Dim sb As New StringBuilder()
+        sb.Append("<div class='pf-last-pack'><b>Last sent packaging - " & Server.HtmlEncode(lastSentUser) & "</b>")
+        sb.Append("<table><tr><th>Pack size</th><th>Packaging material</th><th>Processing / kg</th><th>Margin %</th><th>Price / kg (&#8377;)</th></tr>")
+        For Each p As DataRow In prev.Tables(2).Rows
+            Dim pack As String = Convert.ToString(p("pch_pack_size")).Trim()
+            Dim lines As New List(Of String)()
+            For Each l As DataRow In prev.Tables(3).Select("pcd_hdr_id = " & Convert.ToInt32(p("pch_id")), "pcd_srl")
+                lines.Add(Server.HtmlEncode(Convert.ToString(l("pcd_cost_name"))) & " " & Convert.ToDecimal(l("pcd_amount")).ToString("0.00", inv))
+            Next
+            Dim old As Decimal = Convert.ToDecimal(p("pch_total")), change As String = ""
+            For Each c As DataRow In cur.Tables(2).Rows
+                If String.Equals(Convert.ToString(c("pch_pack_size")).Trim(), pack, StringComparison.OrdinalIgnoreCase) Then
+                    Dim diff As Decimal = Convert.ToDecimal(c("pch_total")) - old
+                    If diff <> 0D Then change = "<span class='pf-sent-note " & If(diff > 0D, "up'>now &#9650; +", "down'>now &#9660; -") & Math.Abs(diff).ToString("0.00", inv) & "</span>"
+                End If
+            Next
+            sb.Append("<tr><td>" & Server.HtmlEncode(pack) & "</td><td>" & String.Join(", ", lines.ToArray()) & "</td><td class='r'>" & Convert.ToDecimal(p("pch_processing_fee")).ToString("0.00", inv) &
+                      "</td><td class='r'>" & Convert.ToDecimal(p("pch_margin_pct")).ToString("0.##", inv) & "</td><td class='r'><b>" & old.ToString("0.00", inv) & "</b>" & change & "</td></tr>")
+        Next
+        sb.Append("</table></div>")
+        Return sb.ToString()
+    End Function
+
+    ''' <summary>The earlier rate and, when this version differs, by how much.</summary>
+    Protected Function LastSentHtml(ByVal code As Object, ByVal rate As Object) As String
+        Dim old As Decimal = 0D
+        If Not LastSentRates().TryGetValue(Convert.ToString(code).Trim(), old) Then Return "<span class='pf-muted'>-</span>"
+        Dim html As String = "<span class='pf-muted'>" & old.ToString("0.00", CultureInfo.InvariantCulture) & "</span>"
+        Dim now As Decimal = ParseDecimal(Convert.ToString(rate)), diff As Decimal = now - old
+        If now > 0D AndAlso diff <> 0D Then html &= "<span class='pf-sent-note " & If(diff > 0D, "up'>&#9650; +", "down'>&#9660; -") & Math.Abs(diff).ToString("0.00", CultureInfo.InvariantCulture) & "</span>"
+        Return html
+    End Function
+
+    Protected Function LastSentSkuText() As String
+        LastSentRates()
+        Return lastSentSku
+    End Function
+
+    Protected Function LastSentBy() As String
+        LastSentRates()
+        Return Server.HtmlEncode(lastSentUser)
+    End Function
+
     Private lastApproved As Dictionary(Of String, String)
+    Private lastSkuPrice As String = ""       ' 08-12-2026 MUKESH BHAGAT: SKU price per kg of that release
+    Private lastPackHtml As String = ""       ' and its packaging, as a table
+
+    Protected Function LastSkuText() As String
+        LastApprovedRates()
+        Return lastSkuPrice
+    End Function
+
+    ''' <summary>08-12-2026 MUKESH BHAGAT: the packaging of the last approved release (results 2 and 3 of opc_sku_formulation_last_approved).</summary>
+    Private Function LastPackTable(ByVal ds As DataSet) As String
+        If ds.Tables.Count < 3 OrElse ds.Tables(1).Rows.Count = 0 OrElse Not ds.Tables(1).Columns.Contains("pack_total") Then Return ""
+        Dim first As DataRow = ds.Tables(0).Rows(0)
+        Dim sb As New StringBuilder()
+        sb.Append("<div class='pf-last-pack'><b>Last approved packaging - Release " & Convert.ToString(first("release_no")) & "</b>")
+        sb.Append("<table><tr><th>Pack size</th><th>Packaging material</th><th>Processing / kg</th><th>Margin %</th><th>Price / kg (&#8377;)</th></tr>")
+        For Each p As DataRow In ds.Tables(1).Rows
+            Dim pack As String = Convert.ToString(p("pack_size")).Trim()
+            Dim lines As New List(Of String)()
+            For Each l As DataRow In ds.Tables(2).Rows
+                If String.Equals(Convert.ToString(l("pack_size")).Trim(), pack, StringComparison.OrdinalIgnoreCase) Then lines.Add(Server.HtmlEncode(Convert.ToString(l("cost_name"))) & " " & Convert.ToDecimal(l("amount")).ToString("0.00", CultureInfo.InvariantCulture))
+            Next
+            sb.Append("<tr><td>" & Server.HtmlEncode(pack) & "</td><td>" & String.Join(", ", lines.ToArray()) & "</td><td class='r'>" & Convert.ToDecimal(p("processing_fee")).ToString("0.00", CultureInfo.InvariantCulture) &
+                      "</td><td class='r'>" & Convert.ToDecimal(p("margin_pct")).ToString("0.##", CultureInfo.InvariantCulture) & "</td><td class='r'><b>" & Convert.ToDecimal(p("pack_total")).ToString("0.00", CultureInfo.InvariantCulture) & "</b></td></tr>")
+        Next
+        sb.Append("</table></div>")
+        Return sb.ToString()
+    End Function
 
     ''' <summary>07-12-2026: rate per raw material in the last approved release, for a version that is being revised (empty otherwise).</summary>
     Private Function LastApprovedRates() As Dictionary(Of String, String)
@@ -384,6 +589,21 @@ Partial Class Product_Formulation
                     For Each r As DataRow In ds.Tables(0).Rows
                         lastApproved(Convert.ToString(r("rawmat_code")).Trim()) = Convert.ToDecimal(r("price")).ToString("0.00", CultureInfo.InvariantCulture)
                     Next
+                End If
+                If ds IsNot Nothing AndAlso ds.Tables.Count > 0 AndAlso ds.Tables(0).Rows.Count > 0 AndAlso ds.Tables(0).Columns.Contains("sku_price") Then
+                    lastSkuPrice = Convert.ToDecimal(ds.Tables(0).Rows(0)("sku_price")).ToString("0.00", CultureInfo.InvariantCulture)
+                    lastPackHtml = LastPackTable(ds)
+                    If ds.Tables.Count > 2 AndAlso ds.Tables(1).Columns.Contains("pack_total") Then
+                        For Each ar As DataRow In ds.Tables(1).Rows
+                            Dim aref As New PackRef()
+                            aref.Proc = Convert.ToDecimal(ar("processing_fee")) : aref.Margin = Convert.ToDecimal(ar("margin_pct")) : aref.Total = Convert.ToDecimal(ar("pack_total"))
+                            Dim pk As String = PackKey(ar("pack_size"))
+                            For Each l As DataRow In ds.Tables(2).Rows
+                                If String.Equals(PackKey(l("pack_size")), pk, StringComparison.OrdinalIgnoreCase) Then aref.Lines(Convert.ToString(l("cost_name")).Trim()) = Convert.ToDecimal(l("amount"))
+                            Next
+                            appPack(pk) = aref
+                        Next
+                    End If
                 End If
                 ' 07-12-2026: approved packaging figures, for the page script to highlight what differs (keys are lower case)
                 hdnLastPack.Value = ""

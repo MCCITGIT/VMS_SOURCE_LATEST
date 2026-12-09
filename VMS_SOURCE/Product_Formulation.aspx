@@ -745,6 +745,16 @@
         .pf-chg-note { display: block; font-size: 11px; font-weight: 700; white-space: nowrap; }
         .pf-chg-note.up { color: #b02a37; }
         .pf-chg-note.down { color: #0a58ca; }
+        /* 08-12-2026 MUKESH BHAGAT: "Last sent" column - its own note, and narrower columns so the raw material name keeps room */
+        .pf-sent-note { display: block; font-size: 11px; font-weight: 700; white-space: nowrap; }
+        .pf-sent-note.up { color: #b02a37; }
+        .pf-sent-note.down { color: #0a58ca; }
+        .pf-section.pf-has-sent .pf-sku-table { min-width: 940px; }
+        .pf-section.pf-has-sent .pf-sku-table .pf-c-sup { width: 120px; }
+        .pf-section.pf-has-sent .pf-sku-table .pf-c-ratio { width: 115px; }
+        .pf-section.pf-has-sent .pf-sku-table .pf-c-price { width: 150px; }
+        .pf-section.pf-has-sent .pf-sku-table .pf-c-last { width: 112px; }
+        .pf-section.pf-has-sent .pf-sku-table .pf-c-site, .pf-section.pf-has-sent .pf-sku-table .pf-c-mat { width: 105px; }
 
         /* SKU price breakup under the Price column: RM cost + loss = SKU price */
         .pf-breakup {
@@ -881,6 +891,17 @@
             padding: 8px 0;
             margin-top: 12px;
         }
+
+        /* 08-12-2026 MUKESH BHAGAT: last approved packaging, for comparison */
+        .pf-pack-table .pf-lastc { width: 118px; color: #6c757d; font-size: 12px; white-space: nowrap; }
+        .rm-module .pf .pf-pack-table th.pf-lastc { color: #fff; font-size: 11.5px; font-weight: 600; width: 130px; }
+        .rm-module .pf .pf-pack-table td.pf-lastc { color: #3d4b57; font-size: 12.5px; font-weight: 600; }
+        .rm-module .pf .pf-pack-table tfoot tr:last-child td.pf-lastc { color: var(--pf-theme); font-size: 13px; font-weight: 700; padding-top: 6px; padding-bottom: 6px; }
+        .pf-pack-table td.pf-lastc .pf-muted { font-size: 12.5px; color: inherit; }
+        .pf-last-pack { margin: 0 0 10px; padding: 8px 10px; border: 1px solid #cfd8e3; border-radius: 6px; background: #f4f6f8; font-size: 12px; overflow-x: auto; }
+        .pf-last-pack table { width: 100%; margin-top: 4px; border-collapse: collapse; background: #fff; }
+        .pf-last-pack th, .pf-last-pack td { padding: 3px 8px; border: 1px solid #dde3ea; text-align: left; }
+        .pf-last-pack th.r, .pf-last-pack td.r { text-align: right; }
 
         .pf-actions {
             text-align: center;
@@ -1629,9 +1650,18 @@
                                     <ItemStyle CssClass="pf-c-price pf-right" />
                                     <FooterStyle CssClass="pf-c-price pf-right" />
                                 </asp:TemplateField>
+                                <%-- 08-12-2026 MUKESH BHAGAT : rate of the version sent just before this one (only that one), while negotiating --%>
+                                <asp:TemplateField HeaderText="Last sent (&#8377;)">
+                                    <ItemTemplate><%# LastSentHtml(Eval("rawmat_code"), Eval("rate")) %></ItemTemplate>
+                                    <FooterTemplate><span class="pf-muted">SKU price / kg</span><br /><b>&#8377; <%# LastSentSkuText() %></b><br /><span class="pf-muted"><%# LastSentBy() %></span></FooterTemplate>
+                                    <HeaderStyle CssClass="pf-c-last pf-right" />
+                                    <ItemStyle CssClass="pf-c-last pf-right" />
+                                    <FooterStyle CssClass="pf-c-last" />
+                                </asp:TemplateField>
                                 <%-- 07-12-2026 MUKESH BHAGAT : rate of the last approved release, shown only while a revision is open --%>
                                 <asp:TemplateField HeaderText="Last approved (&#8377;)">
                                     <ItemTemplate><span class="pf-muted pf-last-val"><%# LastApprovedText(Eval("rawmat_code")) %></span><span class="pf-chg-note"></span></ItemTemplate>
+                                    <FooterTemplate><span class="pf-muted">SKU price / kg</span><br /><b>&#8377; <%# LastSkuText() %></b></FooterTemplate>
                                     <HeaderStyle CssClass="pf-c-last pf-right" />
                                     <ItemStyle CssClass="pf-c-last pf-right" />
                                     <FooterStyle CssClass="pf-c-last" />
@@ -1699,6 +1729,7 @@
                                         <asp:Label ID="valRate" runat="server" ClientIDMode="Static" CssClass="dispatch-field-error"></asp:Label>
                                     </td>
                                     <%-- entry-row cells under the two internal columns (removed with them for vendor logins) so the columns line up --%>
+                                    <td class="pf-c-last" id="tdSentEntry" runat="server" visible="false"></td>
                                     <td class="pf-c-last" id="tdLastEntry" runat="server" visible="false"></td>
                                     <td class="pf-c-site" id="tdSiteEntry" runat="server"></td>
                                     <td class="pf-c-mat" id="tdMatEntry" runat="server"></td>
@@ -1712,69 +1743,8 @@
 
                     <asp:HiddenField ID="hdnSnapshot" ClientIDMode="Static" runat="server" />
                     <asp:HiddenField ID="hdnLastPack" ClientIDMode="Static" runat="server" />
-                    <%-- 07-12-2026 MUKESH BHAGAT: the vendor's remarks, for HO / Material Dept --%>
-                    <asp:Panel ID="pnlVendorRemarks" runat="server" Visible="false" Style="margin-top: 10px; padding: 8px 10px; border: 1px solid #b8daff; background: #eaf4ff; color: #004085; border-radius: 6px;">
-                        <b>Vendor remarks - </b><asp:Label ID="lblVendorRemarks" runat="server"></asp:Label>
-                    </asp:Panel>
-                    <asp:Panel ID="pnlHoRemarks" runat="server" Visible="false" Style="margin-top: 8px; padding: 8px 10px; border-radius: 6px; font-size: 12px;">
-                        <b>
-                            <asp:Label ID="lblHoRemarksTitle" runat="server"></asp:Label></b>
-                        <asp:Label ID="lblHoRemarks" runat="server"></asp:Label>
-                    </asp:Panel>
-                    <div id="divVerGrid" runat="server" class="pf-head-grid pf-ver-grid" style="margin-top: 8px;">
-                        <div>
-                            <label class="pf-label">Version / Status</label>
-                            <div style="min-height: 26px; line-height: 1.4; font-weight: 600; color: var(--pf-theme);">
-                                <asp:Label ID="lblVersionInfo" runat="server" Text="New - goes to HO for approval on submit"></asp:Label>
-                            </div>
-                            <div style="font-size: 11.5px; margin-top: 4px; line-height: 1.5;">
-                                <asp:Literal ID="litLinks" runat="server"></asp:Literal>
-                                <asp:Label ID="lblReadOnlyNote" runat="server" Style="color: #856404;"></asp:Label>
-                            </div>
-                        </div>
-                        <div>
-                            <label class="pf-label">Remarks / reason for change</label>
-                            <asp:TextBox ID="txtRemarks" runat="server" MaxLength="500" AutoComplete="Off" Placeholder="Optional - stored with this version"></asp:TextBox>
-                        </div>
-                    </div>
-
                     <asp:Label ID="valGrid" runat="server" ClientIDMode="Static" CssClass="dispatch-field-error"></asp:Label>
                     <asp:Label ID="lblErrorMessage" ClientIDMode="Static" CssClass="errormsg" runat="server" Style="font-size: 11px; font-weight: bold;" Text=""></asp:Label>
-
-                    <%-- HO approval (visible to HO only while the version is pending) --%>
-                    <asp:Panel ID="pnlApproval" runat="server" Visible="false" Style="margin-top: 10px; padding: 10px; border: 1px solid #ffc107; background: #fffbe8; border-radius: 6px;">
-                        <label class="pf-label">HO approval - remarks (mandatory to reject or to send a revised rate; e.g. the negotiated price)</label>
-                        <asp:TextBox ID="txtHoRemarks" runat="server" TextMode="MultiLine" Rows="2" MaxLength="1000" Style="width: 100%;"></asp:TextBox>
-                        <asp:Label ID="valHoRemarks" runat="server" CssClass="dispatch-field-error"></asp:Label>
-                        <%-- 04-11-2026 MUKESH BHAGAT: a RATE REVISION is approved with an effective date; until then the previous release stays in force --%>
-                        <div id="divEffective" runat="server" visible="false" style="margin-top: 8px;">
-                            <label class="pf-label">Effective date <span class="mandatory">*</span> <span class="pf-muted">- the approved rates start on this date (today = at once); a release already in force stays until then</span></label>
-                            <asp:TextBox ID="txtEffectiveFrom" runat="server" ClientIDMode="Static" TextMode="Date" Style="width: 180px;" onchange="var v=document.getElementById('valEffective'); if(v){v.innerHTML='';}"></asp:TextBox>
-                            <asp:Label ID="valEffective" runat="server" ClientIDMode="Static" CssClass="dispatch-field-error"></asp:Label>
-                        </div>
-                        <asp:Label ID="lblReviseNote" runat="server" CssClass="pf-muted" Style="display: block; margin-top: 4px;"></asp:Label>
-                    </asp:Panel>
-
-                    <%-- Material Dept: compare with the nearest Berger site rate and suggest a price (internal - never shown to a vendor) --%>
-                    <asp:Panel ID="pnlMaterial" runat="server" Visible="false" Style="margin-top: 10px; padding: 10px; border: 1px solid #8a6d1f; background: #fff8e6; border-radius: 6px;">
-                        <b>Material Department review.</b> Compare with the Berger site cost shown and enter your suggested price for each raw material above, add remarks, then send to HO. The vendor will not see these figures.
-                        <div style="margin-top: 4px;">
-                            <asp:Label ID="lblFactories" runat="server" CssClass="pf-muted"></asp:Label>
-                        </div>
-                        <label class="pf-label" style="margin-top: 6px;">Remarks for HO</label>
-                        <asp:TextBox ID="txtMaterialRemarks" runat="server" TextMode="MultiLine" Rows="2" MaxLength="1000" Style="width: 100%;"></asp:TextBox>
-                        <asp:Label ID="valMaterial" runat="server" CssClass="dispatch-field-error"></asp:Label>
-                    </asp:Panel>
-                    <asp:Panel ID="pnlMaterialInfo" runat="server" Visible="false" Style="margin-top: 8px; padding: 8px 10px; border-radius: 6px; font-size: 12px; background: #fff8e6; color: #5c4a12; border: 1px solid #e6d9b0;">
-                        <b>
-                            <asp:Label ID="lblMaterialInfoTitle" runat="server"></asp:Label></b>
-                        <asp:Label ID="lblMaterialInfo" runat="server"></asp:Label>
-                    </asp:Panel>
-
-                    <%-- vendor side of a HO counter-offer --%>
-                    <asp:Panel ID="pnlVendorAccept" runat="server" Visible="false" Style="margin-top: 10px; padding: 10px; border: 1px solid #17a2b8; background: #e8f7fa; border-radius: 6px;">
-                        <b>HO has revised the rate.</b> Accept it as-is (for a rate revision HO then gives the final approval and the effective date), or change the opened rates above and submit a counter-proposal to HO.
-                    </asp:Panel>
 
                 </div>
 
@@ -1788,6 +1758,8 @@
                         + packaging material &divide; pack weight + processing per kg) + margin % + freight per kg.
                         <span id="spnPackSaveNote" runat="server">The SKU formulation and all packs are saved together with the Submit button.</span>
                     </p>
+
+                    <asp:Literal ID="litLastPack" runat="server"></asp:Literal>
 
                     <asp:Panel ID="pnlPackaging" runat="server">
                         <div class="pf-pack-pick">
@@ -1827,6 +1799,8 @@
                                                                 <th class="pf-col-sn">S.No</th>
                                                                 <th>Cost name</th>
                                                                 <th class="pf-col-amt pf-right">Amount (&#8377; per pack)</th>
+                                                                <th class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'>Last sent (&#8377;)</th>
+                                                                <th class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowAppPack() %>'>Last approved (&#8377;)</th>
                                                                 <th class="pf-col-amt pf-right pf-md" runat="server" visible='<%# ShowInternal %>'>Suggested (&#8377;) <span class="pf-muted" style="color: #f5e6c0;">Material Dept</span></th>
                                                                 <th class="pf-col-act">Action</th>
                                                             </tr>
@@ -1845,6 +1819,8 @@
                                                                             <asp:TextBox ID="txtAmount" runat="server" CssClass="pf-num pf-amt" Text='<%# Eval("amount") %>' Placeholder="0.00" AutoComplete="Off"
                                                                                 onkeypress="return allowRateTwoDecimal(event, this);" oninput="sanitizeRateTwoDecimal(this); pfRecalc(this);" onblur="formatRateTwoDecimal(this); pfRecalc(this);"></asp:TextBox>
                                                                         </td>
+                                                                        <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'><%# PackLineFigText(Container, Eval("cost_name"), True) %></td>
+                                                                        <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowAppPack() %>'><%# PackLineFigText(Container, Eval("cost_name"), False) %></td>
                                                                         <td class="pf-col-amt pf-md" runat="server" visible='<%# ShowInternal %>'>
                                                                             <asp:TextBox ID="txtMdAmount" runat="server" CssClass="pf-num pf-md-in" Text='<%# Eval("md_amount") %>' Placeholder="-" AutoComplete="Off" ReadOnly="true"
                                                                                 onkeypress="return allowRateTwoDecimal(event, this);" oninput="sanitizeRateTwoDecimal(this);" onblur="formatRateTwoDecimal(this);"></asp:TextBox>
@@ -1865,6 +1841,8 @@
                                                                     <asp:TextBox ID="txtNewAmount" runat="server" CssClass="pf-num pf-new-amt" Placeholder="0.00 per pack" AutoComplete="Off"
                                                                         onkeypress="return allowRateTwoDecimal(event, this);" oninput="sanitizeRateTwoDecimal(this); this.classList.remove('field-invalid');" onblur="formatRateTwoDecimal(this);"></asp:TextBox>
                                                                 </td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowAppPack() %>'></td>
                                                                 <td class="pf-md" runat="server" visible='<%# ShowInternal %>'></td>
                                                                 <td class="pf-col-act">
                                                                     <asp:LinkButton ID="btnAddLine" runat="server" CssClass="pf-btn pf-btn-primary" CommandName="AddLine" CommandArgument='<%# Eval("pack_key") %>' Text="Add"
@@ -1878,12 +1856,16 @@
                                                             <tr class="pf-sub">
                                                                 <td colspan="2" class="pf-right">SKU price <span class="pf-muted">(per kg)</span></td>
                                                                 <td class="pf-right">&#8377; <span class="pf-skupack-amt">0.00</span></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowAppPack() %>'></td>
                                                                 <td class="pf-md" runat="server" visible='<%# ShowInternal %>'></td>
                                                                 <td></td>
                                                             </tr>
                                                             <tr class="pf-sub">
                                                                 <td colspan="2" class="pf-right">Packaging material per kg <span class="pf-muted">(&#8377; <span class="pf-material-pack">0.00</span> per pack &divide; <%# PackContentText(Eval("pack_size")) %>)</span></td>
                                                                 <td class="pf-right">&#8377; <span class="pf-material-amt">0.00</span></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowAppPack() %>'></td>
                                                                 <td class="pf-md" runat="server" visible='<%# ShowInternal %>'></td>
                                                                 <td></td>
                                                             </tr>
@@ -1891,6 +1873,8 @@
                                                                 <td colspan="2" class="pf-right">Processing fee <span class="pf-muted">(&#8377; per kg, labour included)</span></td>
                                                                 <td class="pf-right"><asp:TextBox ID="txtPackProc" runat="server" CssClass="pf-num pf-proc-in" Text='<%# NumText(Eval("processing_fee"), "0.00") %>' Placeholder="0.00" AutoComplete="Off"
                                                                     onkeypress="return allowRateTwoDecimal(event, this);" oninput="sanitizeRateTwoDecimal(this); pfRecalc(this);" onblur="formatRateTwoDecimal(this); pfRecalc(this);"></asp:TextBox></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'><%# PackFigText(Eval("pack_size"), "proc", True) %></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowAppPack() %>'><%# PackFigText(Eval("pack_size"), "proc", False) %></td>
                                                                 <td class="pf-col-amt pf-md" runat="server" visible='<%# ShowInternal %>'><asp:TextBox ID="txtMdPackProc" runat="server" CssClass="pf-num pf-md-in" Text='<%# NumText(Eval("md_processing"), "0.00") %>' Placeholder="-" AutoComplete="Off" ReadOnly="true"
                                                                     onkeypress="return allowRateTwoDecimal(event, this);" oninput="sanitizeRateTwoDecimal(this);" onblur="formatRateTwoDecimal(this);"></asp:TextBox></td>
                                                                 <td></td>
@@ -1899,6 +1883,8 @@
                                                                 <td colspan="2" class="pf-right">Margin (%) <span class="pf-muted">on SKU price + material + processing</span></td>
                                                                 <td class="pf-right"><asp:TextBox ID="txtPackMargin" runat="server" CssClass="pf-num pf-margin-in" Text='<%# NumText(Eval("margin_pct"), "0.##") %>' Placeholder="0.00 %" AutoComplete="Off"
                                                                     onkeypress="return allowRateTwoDecimal(event, this);" oninput="sanitizeRateTwoDecimal(this); pfRecalc(this);" onblur="formatRateTwoDecimal(this); pfRecalc(this);"></asp:TextBox></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'><%# PackFigText(Eval("pack_size"), "margin", True) %></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowAppPack() %>'><%# PackFigText(Eval("pack_size"), "margin", False) %></td>
                                                                 <td class="pf-col-amt pf-md" runat="server" visible='<%# ShowInternal %>'><asp:TextBox ID="txtMdPackMargin" runat="server" CssClass="pf-num pf-md-in" Text='<%# NumText(Eval("md_margin"), "0.##") %>' Placeholder="- %" AutoComplete="Off" ReadOnly="true"
                                                                     onkeypress="return allowRateTwoDecimal(event, this);" oninput="sanitizeRateTwoDecimal(this);" onblur="formatRateTwoDecimal(this);"></asp:TextBox></td>
                                                                 <td></td>
@@ -1906,6 +1892,8 @@
                                                             <tr class="pf-sub">
                                                                 <td colspan="2" class="pf-right">Margin amount per kg</td>
                                                                 <td class="pf-right">&#8377; <span class="pf-margin-amt">0.00</span></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowAppPack() %>'></td>
                                                                 <td class="pf-md" runat="server" visible='<%# ShowInternal %>'></td>
                                                                 <td></td>
                                                             </tr>
@@ -1913,6 +1901,8 @@
                                                             <tr class="pf-sub">
                                                                 <td colspan="2" class="pf-right">Discount <span class="pf-muted">(per kg, deducted)</span></td>
                                                                 <td class="pf-right">- &#8377; <span class="pf-discount-amt">0.00</span></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowAppPack() %>'></td>
                                                                 <td class="pf-md" runat="server" visible='<%# ShowInternal %>'></td>
                                                                 <td></td>
                                                             </tr>
@@ -1920,12 +1910,16 @@
                                                             <tr class="pf-sub" runat="server" visible='<%# FreightAllowed() %>'>
                                                                 <td colspan="2" class="pf-right">Freight <span class="pf-muted">(per kg)</span></td>
                                                                 <td class="pf-right">&#8377; <span class="pf-freight-amt">0.00</span></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowAppPack() %>'></td>
                                                                 <td class="pf-md" runat="server" visible='<%# ShowInternal %>'></td>
                                                                 <td></td>
                                                             </tr>
                                                             <tr>
                                                                 <td colspan="2" class="pf-right">Price per kg</td>
                                                                 <td class="pf-right">&#8377; <span class="pf-total-amt">0.00</span></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'><%# PackFigText(Eval("pack_size"), "total", True) %></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowAppPack() %>'><%# PackFigText(Eval("pack_size"), "total", False) %></td>
                                                                 <td class="pf-md" runat="server" visible='<%# ShowInternal %>'></td>
                                                                 <td></td>
                                                             </tr>
@@ -1958,6 +1952,70 @@
                             </div>
                         </div>
                         <asp:Label ID="valPack" runat="server" ClientIDMode="Static" CssClass="dispatch-field-error"></asp:Label>
+                    </asp:Panel>
+                </div>
+                <%-- 08-12-2026 MUKESH BHAGAT: remarks, status and approval come after the packaging cost, just above the buttons --%>
+                <div class="pf-section" id="pfSectionRemarks" runat="server">
+                    <%-- 07-12-2026 MUKESH BHAGAT: the vendor's remarks, for HO / Material Dept --%>
+                    <asp:Panel ID="pnlVendorRemarks" runat="server" Visible="false" Style="margin-top: 10px; padding: 8px 10px; border: 1px solid #b8daff; background: #eaf4ff; color: #004085; border-radius: 6px;">
+                        <b>Vendor remarks - </b><asp:Label ID="lblVendorRemarks" runat="server"></asp:Label>
+                    </asp:Panel>
+                    <asp:Panel ID="pnlHoRemarks" runat="server" Visible="false" Style="margin-top: 8px; padding: 8px 10px; border-radius: 6px; font-size: 12px;">
+                        <b>
+                            <asp:Label ID="lblHoRemarksTitle" runat="server"></asp:Label></b>
+                        <asp:Label ID="lblHoRemarks" runat="server"></asp:Label>
+                    </asp:Panel>
+                    <div id="divVerGrid" runat="server" class="pf-head-grid pf-ver-grid" style="margin-top: 8px;">
+                        <div>
+                            <label class="pf-label">Version / Status</label>
+                            <div style="min-height: 26px; line-height: 1.4; font-weight: 600; color: var(--pf-theme);">
+                                <asp:Label ID="lblVersionInfo" runat="server" Text="New - goes to HO for approval on submit"></asp:Label>
+                            </div>
+                            <div style="font-size: 11.5px; margin-top: 4px; line-height: 1.5;">
+                                <asp:Literal ID="litLinks" runat="server"></asp:Literal>
+                                <asp:Label ID="lblReadOnlyNote" runat="server" Style="color: #856404;"></asp:Label>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="pf-label">Remarks / reason for change</label>
+                            <asp:TextBox ID="txtRemarks" runat="server" MaxLength="500" AutoComplete="Off" Placeholder="Optional - stored with this version"></asp:TextBox>
+                        </div>
+                    </div>
+
+
+                    <%-- HO approval (visible to HO only while the version is pending) --%>
+                    <asp:Panel ID="pnlApproval" runat="server" Visible="false" Style="margin-top: 10px; padding: 10px; border: 1px solid #ffc107; background: #fffbe8; border-radius: 6px;">
+                        <label class="pf-label">HO approval - remarks (mandatory to reject or to send a revised rate; e.g. the negotiated price)</label>
+                        <asp:TextBox ID="txtHoRemarks" runat="server" TextMode="MultiLine" Rows="2" MaxLength="1000" Style="width: 100%;"></asp:TextBox>
+                        <asp:Label ID="valHoRemarks" runat="server" CssClass="dispatch-field-error"></asp:Label>
+                        <%-- 04-11-2026 MUKESH BHAGAT: a RATE REVISION is approved with an effective date; until then the previous release stays in force --%>
+                        <div id="divEffective" runat="server" visible="false" style="margin-top: 8px;">
+                            <label class="pf-label">Effective date <span class="mandatory">*</span> <span class="pf-muted">- the approved rates start on this date (today = at once); a release already in force stays until then</span></label>
+                            <asp:TextBox ID="txtEffectiveFrom" runat="server" ClientIDMode="Static" TextMode="Date" Style="width: 180px;" onchange="var v=document.getElementById('valEffective'); if(v){v.innerHTML='';}"></asp:TextBox>
+                            <asp:Label ID="valEffective" runat="server" ClientIDMode="Static" CssClass="dispatch-field-error"></asp:Label>
+                        </div>
+                        <asp:Label ID="lblReviseNote" runat="server" CssClass="pf-muted" Style="display: block; margin-top: 4px;"></asp:Label>
+                    </asp:Panel>
+
+                    <%-- Material Dept: compare with the nearest Berger site rate and suggest a price (internal - never shown to a vendor) --%>
+                    <asp:Panel ID="pnlMaterial" runat="server" Visible="false" Style="margin-top: 10px; padding: 10px; border: 1px solid #8a6d1f; background: #fff8e6; border-radius: 6px;">
+                        <b>Material Department review.</b> Compare with the Berger site cost shown and enter your suggested price for each raw material above, add remarks, then send to HO. The vendor will not see these figures.
+                        <div style="margin-top: 4px;">
+                            <asp:Label ID="lblFactories" runat="server" CssClass="pf-muted"></asp:Label>
+                        </div>
+                        <label class="pf-label" style="margin-top: 6px;">Remarks for HO</label>
+                        <asp:TextBox ID="txtMaterialRemarks" runat="server" TextMode="MultiLine" Rows="2" MaxLength="1000" Style="width: 100%;"></asp:TextBox>
+                        <asp:Label ID="valMaterial" runat="server" CssClass="dispatch-field-error"></asp:Label>
+                    </asp:Panel>
+                    <asp:Panel ID="pnlMaterialInfo" runat="server" Visible="false" Style="margin-top: 8px; padding: 8px 10px; border-radius: 6px; font-size: 12px; background: #fff8e6; color: #5c4a12; border: 1px solid #e6d9b0;">
+                        <b>
+                            <asp:Label ID="lblMaterialInfoTitle" runat="server"></asp:Label></b>
+                        <asp:Label ID="lblMaterialInfo" runat="server"></asp:Label>
+                    </asp:Panel>
+
+                    <%-- vendor side of a HO counter-offer --%>
+                    <asp:Panel ID="pnlVendorAccept" runat="server" Visible="false" Style="margin-top: 10px; padding: 10px; border: 1px solid #17a2b8; background: #e8f7fa; border-radius: 6px;">
+                        <b>HO has revised the rate.</b> Accept it as-is (for a rate revision HO then gives the final approval and the effective date), or change the opened rates above and submit a counter-proposal to HO.
                     </asp:Panel>
                 </div>
                 <%-- 03-12-2026 MUKESH BHAGAT: every action button of the page sits in this footer bar at the bottom --%>
