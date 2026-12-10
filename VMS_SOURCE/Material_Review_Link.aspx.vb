@@ -188,7 +188,7 @@ Partial Class Material_Review_Link
             Dim m As DataRow = dsMail.Tables(0).Rows(0)
             Dim url As String = New Uri(Request.Url, "Product_Formulation.aspx?id=" & sfId).ToString()
             Dim mail As New MailEntity()
-            mail.FromAddress = ConfigurationManager.AppSettings("EMAIL_ADDRESS")
+            mail.FromAddress = OPC_VendorClass.MailFromName
             mail.ToAddress = Convert.ToString(m("TOAddr")).Trim()
             mail.CCAddress = Convert.ToString(m("CCAddr")).Trim()
             mail.BCCAddress = Convert.ToString(m("BCCAddr")).Trim()
