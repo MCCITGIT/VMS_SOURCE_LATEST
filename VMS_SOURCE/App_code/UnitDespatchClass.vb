@@ -747,7 +747,10 @@ Public Class UnitDespatchClass
         sqlParams(3).Value = finyr
 
 
-        UnitDS = DBFactory.GetHelper().ExecuteDataSet("[get_indent_pando]", Data.CommandType.StoredProcedure, sqlParams)
+        'Modified-by MUKESH BHAGAT on 10-12-2026 : indent can be linked to several depots - versioned procedure get_indent_pando_vr1.
+        'Roll back without a deployment: Support Overrides, key INDENT_DEPOT_LINKING = N (get_indent_pando is untouched).
+        Dim indentProc As String = If(SupportOverrideClass.GetBool(SupportOverrideClass.INDENT_DEPOT_LINKING, True), "[get_indent_pando_vr1]", "[get_indent_pando]")
+        UnitDS = DBFactory.GetHelper().ExecuteDataSet(indentProc, Data.CommandType.StoredProcedure, sqlParams)
         Return UnitDS
     End Function
 

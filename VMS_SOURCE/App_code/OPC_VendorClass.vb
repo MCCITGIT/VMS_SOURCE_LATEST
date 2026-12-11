@@ -100,6 +100,9 @@ Public Class OPC_VendorClass
         ccAddr = String.Join(";", ccList.ToArray())
     End Sub
 
+    ' 09-12-2026 MUKESH BHAGAT: sender heading shown in the mailbox of the formulation mails (the mail service shows the From value as the name)
+    Public Const MailFromName As String = "VMS MAIL SERVICE"
+
     Function GetBrandMasterList() As DataSet
         Dim DS As System.Data.DataSet
         DS = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_get_brand_master_list]", Data.CommandType.StoredProcedure)
