@@ -483,9 +483,15 @@
             }
             function place(html) {
                 var $rows = $('<table><tbody>' + html + '</tbody></table>').find('tr');
-                var $footer = $(gridSel).find('tr.footerGrid').first();
-                if ($footer.length) $footer.before($rows);
-                else $(gridSel).find('tbody').append($rows);
+                // Modified-by MUKESH BHAGAT on 11-12-2026 : the add line now sits at the top
+                // (see moveAddRowToTop), so the loaded rows go to the end of the grid.
+                $(gridSel).children('tbody').append($rows);
+            }
+            // Modified-by MUKESH BHAGAT on 11-12-2026 : ASP.NET draws the add line (grid footer)
+            // last, where scroll loading kept pushing it out of reach - show it under the headings.
+            function moveAddRowToTop() {
+                var $header = $(gridSel).find('tr.headerGrid').first();
+                if ($header.length) $(gridSel).find('tr.footerGrid').first().insertAfter($header);
             }
             function vendorSelect(id, selected) {
                 var html = '<select id="' + id + '" class="form-control select2 sku-link-vendor">';
@@ -564,6 +570,7 @@
             }
             function bind() {
                 pageIndex = 0; noMore = false; loading = false; seq++; vendors = null;
+                moveAddRowToTop();
                 capture();
                 var box = scrollBox();
                 box.off('scroll.skuLink').on('scroll.skuLink', onScroll);

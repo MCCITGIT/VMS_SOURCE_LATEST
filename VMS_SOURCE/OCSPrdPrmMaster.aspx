@@ -292,9 +292,15 @@
             }
             function place(html) {
                 var $rows = $('<table><tbody>' + html + '</tbody></table>').find('tr');
-                var $footer = $(gridSel).find('tr.footerGrid').first();
-                if ($footer.length) $footer.before($rows);
-                else $(gridSel).find('tbody').append($rows);
+                // Modified-by MUKESH BHAGAT on 11-12-2026 : the add line now sits at the top
+                // (see moveAddRowToTop), so the loaded rows go to the end of the grid.
+                $(gridSel).children('tbody').append($rows);
+            }
+            // Modified-by MUKESH BHAGAT on 11-12-2026 : ASP.NET draws the add line (grid footer)
+            // last, where scroll loading kept pushing it out of reach - show it under the headings.
+            function moveAddRowToTop() {
+                var $header = $(gridSel).find('tr.headerGrid').first();
+                if ($header.length) $(gridSel).find('tr.footerGrid').first().insertAfter($header);
             }
             function lovSelect(id, list, selected) {
                 var html = '<select id="' + id + '" class="form-control select2">';
@@ -368,6 +374,7 @@
             }
             function bind() {
                 pageIndex = 0; noMore = false; loading = false; seq++;
+                moveAddRowToTop();
                 products = null; frequencies = null;
                 capture();
                 var box = scrollBox();
@@ -434,7 +441,9 @@
             });
             $(bind);
             if (window.Sys && Sys.WebForms && Sys.WebForms.PageRequestManager) {
-                Sys.WebForms.PageRequestManager.getInstance().add_endRequest(function (sender, args) {
+                // Modified-by MUKESH BHAGAT on 11-12-2026 : was add_endRequest, whose args have no
+                // get_panelsUpdated() - the script error left the loading spinner on screen.
+                Sys.WebForms.PageRequestManager.getInstance().add_pageLoaded(function (sender, args) {
                     var panels = args.get_panelsUpdated();
                     for (var i = 0; i < panels.length; i++) {
                         if ($(panels[i]).find(gridSel).length) { bind(); break; }
