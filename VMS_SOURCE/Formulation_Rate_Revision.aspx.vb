@@ -339,7 +339,7 @@ Partial Class Formulation_Rate_Revision
         If toAddress = "" Then Return who & " mail NOT sent - no address configured."
         Try
             Dim mailEntity As New MailEntity()
-            mailEntity.FromAddress = ConfigurationManager.AppSettings("EMAIL_ADDRESS")
+            mailEntity.FromAddress = OPC_VendorClass.MailFromName
             mailEntity.ToAddress = toAddress
             mailEntity.CCAddress = ccAddress
             mailEntity.BCCAddress = bccAddress

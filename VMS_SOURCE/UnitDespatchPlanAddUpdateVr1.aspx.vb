@@ -566,6 +566,17 @@ Partial Class UnitDespatchPlanAddUpdateVr1
                 End If
             End If
 
+            'Modified-by MUKESH BHAGAT on 10-12-2026 : the indent may have been used for this depot (another tab or user)
+            'after the page was opened - check again before a NEW challan is saved.
+            If hdnindentyn.Value AndAlso IsNewChallan() AndAlso Not IndentStillAvailable(ddlIndent.SelectedValue) Then
+                ddlIndent.ClearSelection()
+                PopulateIndent()
+                ClearIndentDetails()
+                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('This indent is no longer available for the selected Invoicing Depot. Please select another indent.');", True)
+                ScriptManager.RegisterStartupScript(Me, Page.GetType, "Script", "GridSummation();", True)
+                Exit Sub
+            End If
+
             'Modified-by MUKESH BHAGAT on 24-08-2026 : invoice OCR gate.
             'A newly uploaded bill must have been read and matched by OCR (gross value +
             'invoice no/date). The browser sets hdnOcrVerified; this server-side check makes
@@ -711,6 +722,15 @@ Partial Class UnitDespatchPlanAddUpdateVr1
             ddlIndent.Items.Insert(0, New ListItem("Select", "", True))
         End If
     End Sub
+    'Modified-by MUKESH BHAGAT on 10-12-2026 : same list the dropdown is filled from, read again at save time
+    Private Function IndentStillAvailable(ByVal indentId As String) As Boolean
+        Dim ds As DataSet = New UnitDespatchClass().GetPandoInvoice(ddlDeliveryDepot.SelectedValue, userInfo.userIDEntity, 0, lblYear.Text)
+        If ds Is Nothing OrElse ds.Tables.Count = 0 Then Return False
+        For Each dr As DataRow In ds.Tables(0).Rows
+            If String.Equals(Convert.ToString(dr("indentId")), indentId, StringComparison.OrdinalIgnoreCase) Then Return True
+        Next
+        Return False
+    End Function
     Public Sub PopulateDepotName()
         CheckLogin()
         chkbxListLocation.Items.Clear()

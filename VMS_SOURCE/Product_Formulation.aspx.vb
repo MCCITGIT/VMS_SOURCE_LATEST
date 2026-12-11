@@ -1667,7 +1667,7 @@ Partial Class Product_Formulation
             sb.Append("<h4 style='color:darkred;'>**This is an auto-generated mail. Please do not reply to this mail**</h4>")
 
             Dim mailEntity As New MailEntity()
-            mailEntity.FromAddress = ConfigurationManager.AppSettings("EMAIL_ADDRESS")
+            mailEntity.FromAddress = OPC_VendorClass.MailFromName
             mailEntity.ToAddress = toAddress
             mailEntity.CCAddress = ccAddress
             mailEntity.BCCAddress = bccAddress
@@ -2050,7 +2050,7 @@ Partial Class Product_Formulation
             sb.Append("<h4 style='color:darkred;'>**This is an auto-generated mail. Please do not reply to this mail**</h4>")
 
             Dim mailEntity As New MailEntity()
-            mailEntity.FromAddress = ConfigurationManager.AppSettings("EMAIL_ADDRESS")
+            mailEntity.FromAddress = OPC_VendorClass.MailFromName
             mailEntity.ToAddress = toAddress
             mailEntity.CCAddress = ccAddress
             mailEntity.BCCAddress = bccAddress
@@ -2141,7 +2141,7 @@ Partial Class Product_Formulation
             sb.Append("<h4 style='color:darkred;'>**This is an auto-generated mail. Please do not reply to this mail**</h4>")
 
             Dim mailEntity As New MailEntity()
-            mailEntity.FromAddress = ConfigurationManager.AppSettings("EMAIL_ADDRESS")
+            mailEntity.FromAddress = OPC_VendorClass.MailFromName
             mailEntity.ToAddress = toAddress
             mailEntity.CCAddress = ccAddress
             mailEntity.BCCAddress = bccAddress

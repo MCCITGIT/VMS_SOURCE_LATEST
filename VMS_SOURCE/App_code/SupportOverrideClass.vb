@@ -22,6 +22,8 @@ Public Class SupportOverrideClass
     Public Const OCR_FAIL_OPEN As String = "OCR_FAIL_OPEN"
     Public Const OCR_API_TIMEOUT_MS As String = "OCR_API_TIMEOUT_MS"
     Public Const SUPPORT_PAGE_USERS As String = "SUPPORT_PAGE_USERS"
+    'Modified-by MUKESH BHAGAT on 10-12-2026 : indent depot linking switch
+    Public Const INDENT_DEPOT_LINKING As String = "INDENT_DEPOT_LINKING"
 
     ''' <summary>True when userId may open SupportOverrides.aspx: listed (comma separated) in SUPPORT_PAGE_USERS. No row = nobody.</summary>
     Public Shared Function CanOpenSupportPage(ByVal userId As String) As Boolean
@@ -52,6 +54,8 @@ Public Class SupportOverrideClass
                                .Description = "Y = if the OCR service errors or times out the save proceeds; N = the save is blocked until OCR answers."},
         New OverrideType With {.Key = OCR_API_TIMEOUT_MS, .Label = "OCR: service timeout in milliseconds", .NeedsScope = False, .NeedsValue = True, .ValueHint = "e.g. 30000",
                                .Description = "How long Submit waits for the OCR service before treating it as failed."},
+        New OverrideType With {.Key = INDENT_DEPOT_LINKING, .Label = "Despatch: indent linked to several depots (Y/N)", .NeedsScope = False, .NeedsValue = True, .ValueHint = "Y or N",
+                               .Description = "N = the despatch challan Indent list works as before linking (procedure get_indent_pando). No row = Y."},
         New OverrideType With {.Key = SUPPORT_PAGE_USERS, .Label = "Support page: user ids allowed to open this page", .NeedsScope = False, .NeedsValue = True, .ValueHint = "murthy,user2",
                                .Description = "Comma-separated login ids. Only these users (SYSADMIN group) can open Support Overrides. Do not remove yourself."}
     }
