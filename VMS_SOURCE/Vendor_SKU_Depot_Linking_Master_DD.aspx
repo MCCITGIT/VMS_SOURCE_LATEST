@@ -550,7 +550,9 @@
             });
             $(bind);
             if (window.Sys && Sys.WebForms && Sys.WebForms.PageRequestManager) {
-                Sys.WebForms.PageRequestManager.getInstance().add_endRequest(function (sender, args) {
+                // Modified-by MUKESH BHAGAT on 11-12-2026 : was add_endRequest, whose args have no
+                // get_panelsUpdated() - the script error left the loading spinner on screen.
+                Sys.WebForms.PageRequestManager.getInstance().add_pageLoaded(function (sender, args) {
                     var panels = args.get_panelsUpdated();
                     for (var i = 0; i < panels.length; i++) {
                         if ($(panels[i]).find(gridSel).length) { bind(); break; }
