@@ -49,7 +49,10 @@ Partial Class IndentDepotLinking
         End If
         userInfo = CType(Session(Constant.SessionKeys.UserInfo), VMSUserEntity)
         Dim g As String = Convert.ToString(userInfo.userGroupCodeEntity)
-        If Not (g = Constant.UserFormAccess.UNIT OrElse g = Constant.UserFormAccess.HOMARKETING OrElse g = Constant.UserFormAccess.SYSADMIN) Then
+        ' Modified-by MUKESH BHAGAT 16-12-2026: demo on UAT only - HO_MAIN may open the page while the site is on VMS_TEST (menu row: U18 script)
+        Dim uatDemo As Boolean = String.Equals(Convert.ToString(userInfo.userIDEntity).Trim(), "HO_MAIN", StringComparison.OrdinalIgnoreCase) AndAlso
+                                 String.Equals(Convert.ToString(System.Configuration.ConfigurationManager.AppSettings("DBName")).Trim(), "VMS_TEST", StringComparison.OrdinalIgnoreCase)
+        If Not (g = Constant.UserFormAccess.UNIT OrElse g = Constant.UserFormAccess.HOMARKETING OrElse g = Constant.UserFormAccess.SYSADMIN OrElse uatDemo) Then
             Response.Redirect("~/Home.aspx")
             Return False
         End If
