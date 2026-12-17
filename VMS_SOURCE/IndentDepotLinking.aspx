@@ -1,4 +1,4 @@
-<%@ Page Title="Indent Depot Linking" Language="VB" MasterPageFile="~/MasterPage.master" AutoEventWireup="false" CodeFile="IndentDepotLinking.aspx.vb" Inherits="IndentDepotLinking" %>
+<%@ Page Title="Indent Depot Linking" Language="VB" MasterPageFile="~/MasterPage.master" AutoEventWireup="false" MaintainScrollPositionOnPostBack="true" CodeFile="IndentDepotLinking.aspx.vb" Inherits="IndentDepotLinking" %>
 
 <asp:Content ID="Content1" ContentPlaceHolderID="ContentPlaceHolder1" runat="Server">
     <style type="text/css">
@@ -11,6 +11,7 @@
         .idl-pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11.5px; font-weight: 600; }
         .idl-pill.is-open { background: #e9f7ef; color: #1e7e34; }
         .idl-pill.is-used { background: #fdecea; color: #b02a37; }
+        .idl-pill.is-locked { background: #e9ecef; color: #495057; }
         .idl-sub { display: block; font-size: 11px; color: #6c757d; }
         .idl-hint { font-size: 11px; color: #6c757d; }
     </style>
@@ -77,7 +78,7 @@
                     <span class="mst-panel-icon"><i class="fas fa-link"></i></span>
                     <div>
                         <h5 class="mst-panel-title">Indent <asp:Literal ID="litIndent" runat="server" Mode="Encode"></asp:Literal></h5>
-                        <p class="mst-panel-subtitle">The Pando depot always keeps the indent. A depot that has used it cannot be removed. Times allowed is 1 unless changed. All uses must be saved within 24 hours of the first challan; after that the indent is disabled.</p>
+                        <p class="mst-panel-subtitle">The Pando depot always keeps the indent. A depot that has used it cannot be removed. Times allowed is 1 unless changed. All uses must be saved within 24 hours of the first challan; after that the indent is disabled. Once a challan is made with the indent, its linking cannot be changed.</p>
                     </div>
                 </div>
             </div>
@@ -90,6 +91,10 @@
 
                 <asp:Panel ID="pnlDisabled" runat="server" CssClass="alert alert-warning" Visible="false">
                     <asp:Literal ID="litDisabled" runat="server" Mode="Encode"></asp:Literal>
+                </asp:Panel>
+
+                <asp:Panel ID="pnlLocked" runat="server" CssClass="alert alert-info" Visible="false">
+                    <asp:Literal ID="litLocked" runat="server" Mode="Encode"></asp:Literal>
                 </asp:Panel>
 
                 <div class="table-responsive">
@@ -147,20 +152,20 @@
                     <span class="mst-panel-icon"><i class="fas fa-list"></i></span>
                     <div>
                         <h5 class="mst-panel-title">Indents</h5>
-                        <p class="mst-panel-subtitle">Newest first, at most 500. Pick an indent above, or set the dates, to narrow the list.</p>
+                        <p class="mst-panel-subtitle">Newest first, 20 at a time (more load as you scroll down), at most 500. Pick an indent above, or set the dates, to narrow the list.</p>
                     </div>
                 </div>
             </div>
             <div class="card-body">
                 <div class="table-responsive">
                     <asp:GridView ID="gvIndent" runat="server" AutoGenerateColumns="False" CssClass="table table-hover upgradDataGrid"
-                        EmptyDataText="No indent found for these filters." GridLines="both" AllowPaging="true" PageSize="20"
-                        OnPageIndexChanging="gvIndent_PageIndexChanging" OnRowCommand="gvIndent_RowCommand">
+                        EmptyDataText="No indent found for these filters." GridLines="both"
+                        OnRowCommand="gvIndent_RowCommand">
                         <RowStyle CssClass="tlrowlight" />
                         <HeaderStyle CssClass="headerGrid" />
                         <Columns>
                             <asp:TemplateField HeaderText="Indent">
-                                <ItemTemplate><%#: Eval("indent_id") %><span class="idl-sub"><%#: Eval("created_date", "{0:dd-MMM-yyyy HH:mm}") %></span><asp:Label runat="server" CssClass="idl-pill is-used" Text="Disabled" Visible='<%# IsDisabled(Eval("indent_id")) %>'></asp:Label></ItemTemplate>
+                                <ItemTemplate><%#: Eval("indent_id") %><span class="idl-sub"><%#: Eval("created_date", "{0:dd-MMM-yyyy HH:mm}") %></span></ItemTemplate>
                             </asp:TemplateField>
                             <asp:TemplateField HeaderText="Vehicle">
                                 <ItemTemplate><%#: Eval("vehicle_number") %><span class="idl-sub"><%#: Eval("vehicle_type") %></span></ItemTemplate>
@@ -168,22 +173,29 @@
                             <asp:TemplateField HeaderText="Transporter">
                                 <ItemTemplate><%#: Eval("transporter_name") %></ItemTemplate>
                             </asp:TemplateField>
-                            <asp:TemplateField HeaderText="Pando depot">
-                                <ItemTemplate><%#: Eval("ship_to_name") %></ItemTemplate>
+                            <asp:TemplateField HeaderText="Linked Depot">
+                                <ItemTemplate><%# PandoText(Eval("indent_id"), Eval("ship_to"), Eval("ship_to_name")) %></ItemTemplate>
                             </asp:TemplateField>
-                            <asp:TemplateField HeaderText="Linked depots">
-                                <ItemTemplate><%#: Eval("linked_depots") %></ItemTemplate>
+                            <asp:TemplateField HeaderText="Additional Depot">
+                                <ItemTemplate><%# AdditionalText(Eval("indent_id"), Eval("linked_depots")) %></ItemTemplate>
                             </asp:TemplateField>
                             <asp:TemplateField HeaderText="Used by">
                                 <ItemTemplate><%#: Eval("used_by") %></ItemTemplate>
                             </asp:TemplateField>
+                            <asp:TemplateField HeaderText="Status" ItemStyle-HorizontalAlign="Center" ItemStyle-Width="90px">
+                                <ItemTemplate><%# StatusPill(Eval("indent_id")) %></ItemTemplate>
+                            </asp:TemplateField>
                             <asp:TemplateField HeaderText="Action" ItemStyle-HorizontalAlign="Center" ItemStyle-Width="80px">
                                 <ItemTemplate>
-                                    <asp:LinkButton ID="btnPick" runat="server" CommandName="PickIndent" CommandArgument='<%# Eval("indent_id") %>' CssClass="text-info" ToolTip="Link depots"><i class="fas fa-link"></i></asp:LinkButton>
+                                    <asp:LinkButton ID="btnPick" runat="server" CommandName="PickIndent" CommandArgument='<%# Eval("indent_id") %>' CssClass="text-info" ToolTip='<%# If(IsClosed(Eval("indent_id"), Eval("used_by")), "View (locked: a challan was made or the indent is not active)", "Link depots") %>'><i class='<%# If(IsClosed(Eval("indent_id"), Eval("used_by")), "fas fa-eye", "fas fa-link") %>'></i></asp:LinkButton>
                                 </ItemTemplate>
                             </asp:TemplateField>
                         </Columns>
                     </asp:GridView>
+                </div>
+                <div class="text-center mt-2">
+                    <asp:Label ID="lblShown" runat="server" CssClass="text-muted small d-block"></asp:Label>
+                    <asp:LinkButton ID="lnkMore" runat="server" CssClass="btn btn-outline-info btn-sm" OnClick="lnkMore_Click" Visible="false"><i class="fas fa-angle-double-down"></i> Load more</asp:LinkButton>
                 </div>
             </div>
         </asp:Panel>
