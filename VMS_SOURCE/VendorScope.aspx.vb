@@ -57,13 +57,21 @@ Partial Class VendorScope
                 For Each dr As DataRow In ds.Tables(0).Rows
                     Dim code As String = Convert.ToString(dr("prd_code")).Trim()
                     Dim name As String = Convert.ToString(dr("prd_name")).Trim()
-                    If code <> "" AndAlso name <> "" Then items.Add(AjaxControlToolkit.AutoCompleteExtender.CreateAutoCompleteItem(name, code))
+                    If code <> "" AndAlso name <> "" Then items.Add(AjaxControlToolkit.AutoCompleteExtender.CreateAutoCompleteItem(CleanProductLabel(name), code))     ' 15-12-2026 MUKESH BHAGAT: no pack sizes in the dropdown
                 Next
             End If
         Catch ex As Exception
             ' keep the autocomplete resilient
         End Try
         Return items.ToArray()
+    End Function
+
+    ''' <summary>15-12-2026 MUKESH BHAGAT: "F000D6-BISON LEVELLING PUTTY - 50 K BAG (50 K)" -> "F000D6-BISON LEVELLING PUTTY". Drops the "(pack, pack)" list the lookup adds and a trailing "- 50 K BAG" pack text.</summary>
+    Private Shared Function CleanProductLabel(ByVal label As String) As String
+        Dim s As String = Convert.ToString(label).Trim()
+        s = System.Text.RegularExpressions.Regex.Replace(s, "\s*\((\s*[\d.]+\s+[A-Za-z]+\s*,?)+\)$", "")
+        s = System.Text.RegularExpressions.Regex.Replace(s, "\s+-\s+[\d.]+\s*[A-Za-z]{1,4}(\s+[A-Za-z]{2,8})?$", "")
+        Return s.Trim()
     End Function
 #End Region
 
@@ -321,7 +329,7 @@ Partial Class VendorScope
         Dim dsP As DataSet = obj.GetScopeProducts(sbl, prd)
         If HasRows(dsP) Then
             For Each r As DataRow In dsP.Tables(0).Rows
-                If Convert.ToString(r("prd_code")).Trim() = prd Then hdnProductName.Value = Convert.ToString(r("prd_name")).Trim() : Exit For
+                If Convert.ToString(r("prd_code")).Trim() = prd Then hdnProductName.Value = CleanProductLabel(Convert.ToString(r("prd_name"))) : Exit For      ' 15-12-2026 MUKESH BHAGAT: no pack sizes
             Next
         End If
         txtProductSearch.Text = hdnProductName.Value

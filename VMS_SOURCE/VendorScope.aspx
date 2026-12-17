@@ -189,7 +189,7 @@
             var t = document.getElementById('txtProductSearch');
             if (vsVertical() === '') { vsSetError('ddlVertical', 'valVertical', 'Please select Vertical first.'); if (t) { t.blur(); } return false; }
             var br = document.getElementById('ddlBrand');
-            if (!br || br.value === '') { vsSetError('ddlBrand', 'valBrand', 'Please select Brand first.'); if (t) { t.blur(); } return false; }
+            if (!br || br.value === '') { vsSetError('ddlBrand', 'valBrand', 'Please select Brand first.'); if (t) { t.blur(); } return false; }     // 15-12-2026 MUKESH BHAGAT: Brand stays required for the product search (an earlier no-brand exception was taken out again)
             return true;
         }
 
