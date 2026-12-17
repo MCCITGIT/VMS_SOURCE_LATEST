@@ -24,7 +24,7 @@
                 <div class="diveider">/</div>
                 <div class="pageTitleWrap">
                     <h3 class="pageTitle">Indent Depot Linking</h3>
-                    <p class="pageSubTitle">Let one indent be used by several depots. Each depot can use it once on Create Despatch Challan.</p>
+                    <p class="pageSubTitle">Let one indent be used by several depots, and set how many times each depot can use it on Create Despatch Challan.</p>
                 </div>
             </div>
             <div class="rightFung"></div>
@@ -77,7 +77,7 @@
                     <span class="mst-panel-icon"><i class="fas fa-link"></i></span>
                     <div>
                         <h5 class="mst-panel-title">Indent <asp:Literal ID="litIndent" runat="server" Mode="Encode"></asp:Literal></h5>
-                        <p class="mst-panel-subtitle">The Pando depot always keeps the indent. A depot that has used it cannot be removed.</p>
+                        <p class="mst-panel-subtitle">The Pando depot always keeps the indent. A depot that has used it cannot be removed. Times allowed is 1 unless changed. All uses must be saved within 24 hours of the first challan; after that the indent is disabled.</p>
                     </div>
                 </div>
             </div>
@@ -88,13 +88,18 @@
                     <div><span>Transporter</span><b><asp:Literal ID="litTransporter" runat="server" Mode="Encode"></asp:Literal></b></div>
                 </div>
 
+                <asp:Panel ID="pnlDisabled" runat="server" CssClass="alert alert-warning" Visible="false">
+                    <asp:Literal ID="litDisabled" runat="server" Mode="Encode"></asp:Literal>
+                </asp:Panel>
+
                 <div class="table-responsive">
                     <table class="table table-sm table-hover upgradDataGrid">
                         <thead>
                             <tr class="headerGrid">
                                 <th>Depot</th>
                                 <th>Added by</th>
-                                <th style="width: 190px;">Status</th>
+                                <th style="width: 110px;">Times allowed</th>
+                                <th style="width: 260px;">Status</th>
                                 <th style="width: 90px;" class="text-center">Remove</th>
                             </tr>
                         </thead>
@@ -107,6 +112,10 @@
                                             <asp:Literal ID="litBy" runat="server" Mode="Encode"></asp:Literal>
                                             <span class="idl-sub"><asp:Literal ID="litOn" runat="server" Mode="Encode"></asp:Literal></span>
                                         </td>
+                                        <td>
+                                            <asp:TextBox ID="txtMax" runat="server" TextMode="Number" min="1" max="99" CssClass="form-control form-control-sm" Visible="false"></asp:TextBox>
+                                            <asp:HiddenField ID="hdnMax" runat="server" />
+                                        </td>
                                         <td><asp:Label ID="lblStatus" runat="server"></asp:Label></td>
                                         <td class="text-center"><asp:CheckBox ID="chkRemove" runat="server" Visible="false" /></td>
                                     </tr>
@@ -116,7 +125,7 @@
                     </table>
                 </div>
 
-                <div class="row">
+                <div class="row" id="divAdd" runat="server">
                     <div class="col-md-12">
                         <div class="form-group">
                             <label class="form-control-label">Link more depots:</label>
@@ -151,7 +160,7 @@
                         <HeaderStyle CssClass="headerGrid" />
                         <Columns>
                             <asp:TemplateField HeaderText="Indent">
-                                <ItemTemplate><%#: Eval("indent_id") %><span class="idl-sub"><%#: Eval("created_date", "{0:dd-MMM-yyyy HH:mm}") %></span></ItemTemplate>
+                                <ItemTemplate><%#: Eval("indent_id") %><span class="idl-sub"><%#: Eval("created_date", "{0:dd-MMM-yyyy HH:mm}") %></span><asp:Label runat="server" CssClass="idl-pill is-used" Text="Disabled" Visible='<%# IsDisabled(Eval("indent_id")) %>'></asp:Label></ItemTemplate>
                             </asp:TemplateField>
                             <asp:TemplateField HeaderText="Vehicle">
                                 <ItemTemplate><%#: Eval("vehicle_number") %><span class="idl-sub"><%#: Eval("vehicle_type") %></span></ItemTemplate>

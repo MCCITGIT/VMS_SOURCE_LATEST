@@ -749,7 +749,10 @@ Public Class UnitDespatchClass
 
         'Modified-by MUKESH BHAGAT on 10-12-2026 : indent can be linked to several depots - versioned procedure get_indent_pando_vr1.
         'Roll back without a deployment: Support Overrides, key INDENT_DEPOT_LINKING = N (get_indent_pando is untouched).
-        Dim indentProc As String = If(SupportOverrideClass.GetBool(SupportOverrideClass.INDENT_DEPOT_LINKING, True), "[get_indent_pando_vr1]", "[get_indent_pando]")
+        'Modified-by MUKESH BHAGAT on 16-12-2026 : get_indent_pando_vr2 - an indent can be used more than once for a depot
+        '(number set on IndentDepotLinking.aspx, 1 when nothing is set).
+        'Modified-by MUKESH BHAGAT on 17-12-2026 : get_indent_pando_vr3 - also leaves out indents disabled by the 24-hour scheduler (V04).
+        Dim indentProc As String = If(SupportOverrideClass.GetBool(SupportOverrideClass.INDENT_DEPOT_LINKING, True), "[get_indent_pando_vr3]", "[get_indent_pando]")
         UnitDS = DBFactory.GetHelper().ExecuteDataSet(indentProc, Data.CommandType.StoredProcedure, sqlParams)
         Return UnitDS
     End Function

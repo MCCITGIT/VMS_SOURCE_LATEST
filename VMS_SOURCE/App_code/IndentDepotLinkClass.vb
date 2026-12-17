@@ -32,7 +32,29 @@ Public Class IndentDepotLinkClass
         Dim p(1) As SqlParameter
         p(0) = New SqlParameter("@unit", SqlDbType.VarChar, 10) With {.Value = unitCode}
         p(1) = New SqlParameter("@indent_id", SqlDbType.NVarChar, 100) With {.Value = indentId}
-        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_link_detail]", CommandType.StoredProcedure, p)
+        ' Modified-by MUKESH BHAGAT 16-12-2026: _vr1 also returns the allowed and used count of each depot
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_link_detail_vr1]", CommandType.StoredProcedure, p)
+    End Function
+
+    ' Author: MUKESH BHAGAT  Created: 16-12-2026
+    ''' <summary>limitCsv = "depot:times,..." for the changed values only. One row: changed, below_used, kept_ho, error_text.</summary>
+    Public Function SaveLimits(ByVal unitCode As String, ByVal indentId As String, ByVal limitCsv As String,
+                               ByVal side As String, ByVal userId As String) As DataSet
+        Dim p(4) As SqlParameter
+        p(0) = New SqlParameter("@unit", SqlDbType.VarChar, 10) With {.Value = unitCode}
+        p(1) = New SqlParameter("@indent_id", SqlDbType.NVarChar, 100) With {.Value = indentId}
+        p(2) = New SqlParameter("@limits", SqlDbType.VarChar, -1) With {.Value = limitCsv}
+        p(3) = New SqlParameter("@side", SqlDbType.VarChar, 10) With {.Value = side}
+        p(4) = New SqlParameter("@user_id", SqlDbType.VarChar, 50) With {.Value = userId}
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_limit_save]", CommandType.StoredProcedure, p)
+    End Function
+
+    ' Author: MUKESH BHAGAT  Created: 17-12-2026
+    ''' <summary>Indents of the vendor disabled by the 24-hour scheduler: indent_id, first_challan_at, challan_count, disabled_at.</summary>
+    Public Function GetDisabled(ByVal unitCode As String) As DataSet
+        Dim p(0) As SqlParameter
+        p(0) = New SqlParameter("@unit", SqlDbType.VarChar, 10) With {.Value = unitCode}
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_auto_disable_list]", CommandType.StoredProcedure, p)
     End Function
 
     ''' <summary>side = HO or VENDOR. One row: added, removed, kept_used, kept_other, error_text.</summary>
