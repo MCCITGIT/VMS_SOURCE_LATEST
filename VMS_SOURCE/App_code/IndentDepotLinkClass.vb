@@ -46,10 +46,17 @@ Public Class IndentDepotLinkClass
         p(2) = New SqlParameter("@limits", SqlDbType.VarChar, -1) With {.Value = limitCsv}
         p(3) = New SqlParameter("@side", SqlDbType.VarChar, 10) With {.Value = side}
         p(4) = New SqlParameter("@user_id", SqlDbType.VarChar, 50) With {.Value = userId}
-        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_limit_save]", CommandType.StoredProcedure, p)
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_limit_save_vr1]", CommandType.StoredProcedure, p)
     End Function
 
     ' Author: MUKESH BHAGAT  Created: 17-12-2026
+    ' Modified-by MUKESH BHAGAT 17-12-2026: Times allowed of every depot of the vendor, shown beside the depots in the indent list.
+    Public Function GetLimits(ByVal unitCode As String) As DataSet
+        Dim p(0) As SqlParameter
+        p(0) = New SqlParameter("@unit", SqlDbType.VarChar, 10) With {.Value = unitCode}
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_limit_list_vr1]", CommandType.StoredProcedure, p)
+    End Function
+
     ''' <summary>Indents of the vendor disabled by the 24-hour scheduler: indent_id, first_challan_at, challan_count, disabled_at.</summary>
     Public Function GetDisabled(ByVal unitCode As String) As DataSet
         Dim p(0) As SqlParameter
@@ -57,6 +64,7 @@ Public Class IndentDepotLinkClass
         Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_auto_disable_list]", CommandType.StoredProcedure, p)
     End Function
 
+    ' Modified-by MUKESH BHAGAT 17-12-2026: the _vr1 save procedures refuse to change an indent once a challan was made with it.
     ''' <summary>side = HO or VENDOR. One row: added, removed, kept_used, kept_other, error_text.</summary>
     Public Function Save(ByVal unitCode As String, ByVal indentId As String, ByVal addCsv As String, ByVal removeCsv As String,
                          ByVal side As String, ByVal userId As String) As DataSet
@@ -67,6 +75,6 @@ Public Class IndentDepotLinkClass
         p(3) = New SqlParameter("@remove", SqlDbType.VarChar, -1) With {.Value = removeCsv}
         p(4) = New SqlParameter("@side", SqlDbType.VarChar, 10) With {.Value = side}
         p(5) = New SqlParameter("@user_id", SqlDbType.VarChar, 50) With {.Value = userId}
-        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_link_save]", CommandType.StoredProcedure, p)
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_link_save_vr1]", CommandType.StoredProcedure, p)
     End Function
 End Class
