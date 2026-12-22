@@ -46,7 +46,7 @@ Public Class IndentDepotLinkClass
         p(2) = New SqlParameter("@limits", SqlDbType.VarChar, -1) With {.Value = limitCsv}
         p(3) = New SqlParameter("@side", SqlDbType.VarChar, 10) With {.Value = side}
         p(4) = New SqlParameter("@user_id", SqlDbType.VarChar, 50) With {.Value = userId}
-        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_limit_save_vr1]", CommandType.StoredProcedure, p)
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_limit_save_vr2]", CommandType.StoredProcedure, p)
     End Function
 
     ' Author: MUKESH BHAGAT  Created: 17-12-2026
@@ -75,6 +75,25 @@ Public Class IndentDepotLinkClass
         p(3) = New SqlParameter("@remove", SqlDbType.VarChar, -1) With {.Value = removeCsv}
         p(4) = New SqlParameter("@side", SqlDbType.VarChar, 10) With {.Value = side}
         p(5) = New SqlParameter("@user_id", SqlDbType.VarChar, 50) With {.Value = userId}
-        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_link_save_vr1]", CommandType.StoredProcedure, p)
+        ' Modified-by MUKESH BHAGAT 21-12-2026: _vr2 = _vr1 + "HO opened this indent for editing" (X01)
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_link_save_vr2]", CommandType.StoredProcedure, p)
+    End Function
+
+    ''' <summary>Indents HO opened for editing after a challan: indent_id, unlocked_by, unlocked_on, reason.</summary>
+    Public Function GetUnlocked(ByVal unitCode As String) As DataSet
+        Dim p(0) As SqlParameter
+        p(0) = New SqlParameter("@unit", SqlDbType.VarChar, 10) With {.Value = unitCode}
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_unlock_list_vr1]", CommandType.StoredProcedure, p)
+    End Function
+
+    ''' <summary>openYN = "Y" opens the indent for editing, "N" locks it again. One row: status (1 ok), message.</summary>
+    Public Function SetUnlock(ByVal unitCode As String, ByVal indentId As String, ByVal openYN As String, ByVal reason As String, ByVal userId As String) As DataSet
+        Dim p(4) As SqlParameter
+        p(0) = New SqlParameter("@unit", SqlDbType.VarChar, 10) With {.Value = unitCode}
+        p(1) = New SqlParameter("@indent_id", SqlDbType.NVarChar, 100) With {.Value = indentId}
+        p(2) = New SqlParameter("@open", SqlDbType.Char, 1) With {.Value = openYN}
+        p(3) = New SqlParameter("@reason", SqlDbType.NVarChar, 300) With {.Value = If(reason, "")}
+        p(4) = New SqlParameter("@user_id", SqlDbType.VarChar, 50) With {.Value = userId}
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[indent_depot_unlock_set_vr1]", CommandType.StoredProcedure, p)
     End Function
 End Class
