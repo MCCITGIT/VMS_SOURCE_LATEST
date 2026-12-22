@@ -398,7 +398,9 @@ Partial Class Vendor_SKU_Depot_Linking_Master_DD
 
             Catch ex As Exception
                 Dim returnUrl As String = "ExceptionPage.aspx"
-                Session(Constant.SessionKeys.ErrMessage) = ex.Message
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.Message)
+                ErrorLog.Write(ex, "Vendor_SKU_Depot_Linking_Master_DD.gvVendorSKUList_RowCommand")
+                Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
                 ' Server.Transfer(returnUrl)
                 HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
             End Try
@@ -432,7 +434,9 @@ Partial Class Vendor_SKU_Depot_Linking_Master_DD
 
             Catch ex As Exception
                 Dim returnUrl As String = "ExceptionPage.aspx"
-                Session(Constant.SessionKeys.ErrMessage) = ex.Message
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.Message)
+                ErrorLog.Write(ex, "Vendor_SKU_Depot_Linking_Master_DD.gvVendorSKUList_RowCommand")
+                Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
                 ' Server.Transfer(returnUrl)
                 HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
             End Try
@@ -483,7 +487,9 @@ Partial Class Vendor_SKU_Depot_Linking_Master_DD
 
         Catch ex As Exception
             Dim returnUrl As String = "ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.Message)
+            ErrorLog.Write(ex, "Vendor_SKU_Depot_Linking_Master_DD.gvVendorSKUList_RowUpdating")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             ' Server.Transfer(returnUrl)
             HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
         End Try
@@ -706,7 +712,9 @@ System.Web.Services.WebMethod()>
             If affected > 0 Then Return "ok"
             Return "exists"
         Catch ex As Exception
-            Return ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, return only a generic message to the page script.
+            ErrorLog.Write(ex, "Vendor_SKU_Depot_Linking_Master_DD.SaveDdVendorSkuLink")
+            Return ErrorLog.GenericMessage
         End Try
     End Function
     Protected Sub txtftrSKUdsec_OnTextChanged(sender As Object, e As EventArgs)

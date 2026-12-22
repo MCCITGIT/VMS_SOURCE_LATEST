@@ -1877,4 +1877,11 @@ Partial Class Dispatch_Details
             pnlCourierCard.Visible = False
         End If
     End Sub
+
+    'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT - the Response.Redirect(..., False) calls above let the full page (with any data already bound) render after the redirect; send no page body once a redirect is set
+    Protected Overrides Sub Render(ByVal writer As System.Web.UI.HtmlTextWriter)
+        Dim sm As ScriptManager = ScriptManager.GetCurrent(Me)
+        If Response.IsRequestBeingRedirected AndAlso Not (sm IsNot Nothing AndAlso sm.IsInAsyncPostBack) Then Return
+        MyBase.Render(writer)
+    End Sub
 End Class

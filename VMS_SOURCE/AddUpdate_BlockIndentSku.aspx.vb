@@ -114,7 +114,9 @@ Partial Class AddUpdate_BlockIndentSku
 
         Catch ex As Exception
             sqlTrans.Rollback()
-            lblErrorMessage.Text = "Error Occured. Contact Administrator." & Environment.NewLine & "Error: " + ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was "Error: " + ex.Message)
+            ErrorLog.Write(ex, "AddUpdate_BlockIndentSku.btnSubmit_Click")
+            lblErrorMessage.Text = "Error Occured. Contact Administrator."
             lblErrorMessage.ForeColor = System.Drawing.Color.Red
         Finally
 
@@ -162,7 +164,9 @@ Partial Class AddUpdate_BlockIndentSku
 
             Catch ex As Exception
                 sqlTrans.Rollback()
-                lblErrorMessage.Text = "Error Occured. Contact Administrator." & Environment.NewLine & "Error: " + ex.Message
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was "Error: " + ex.Message)
+                ErrorLog.Write(ex, "AddUpdate_BlockIndentSku.gvSkucode_RowCommand")
+                lblErrorMessage.Text = "Error Occured. Contact Administrator."
                 lblErrorMessage.ForeColor = System.Drawing.Color.Red
             Finally
 

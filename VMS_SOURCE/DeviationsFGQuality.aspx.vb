@@ -513,7 +513,9 @@ Partial Class DeviationsFGQuality
                 'If (sqlTrans IsNot Nothing) Then
                 '    sqlTrans.Rollback()
                 'End If
-                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ex.Message.ToString() & "');", True)
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.Message in the alert)
+                ErrorLog.Write(ex, "DeviationsFGQuality.btnSubmit_Click")
+                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ErrorLog.GenericMessage & "');", True)
             Finally
                 If (sqlConn IsNot Nothing) Then
                     sqlConn.Close()
@@ -638,7 +640,9 @@ Partial Class DeviationsFGQuality
                 'If (sqlTrans IsNot Nothing) Then
                 '    sqlTrans.Rollback()
                 'End If
-                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ex.Message.ToString() & "');", True)
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.Message in the alert)
+                ErrorLog.Write(ex, "DeviationsFGQuality.btnConsubmit_Click")
+                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ErrorLog.GenericMessage & "');", True)
             Finally
                 If (sqlConn IsNot Nothing) Then
                     sqlConn.Close()
@@ -884,7 +888,9 @@ Partial Class DeviationsFGQuality
                     ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('Record approve Failed!');", True)
                 End If
             Catch ex As Exception
-                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ex.Message.ToString() & "');", True)
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.Message in the alert)
+                ErrorLog.Write(ex, "DeviationsFGQuality.btnApprove_Click")
+                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ErrorLog.GenericMessage & "');", True)
             Finally
                 If (sqlConn IsNot Nothing) Then
                     sqlConn.Close()
@@ -1088,7 +1094,9 @@ Partial Class DeviationsFGQuality
                     ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('Record reject Failed!');", True)
                 End If
             Catch ex As Exception
-                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ex.Message.ToString() & "');", True)
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.Message in the alert)
+                ErrorLog.Write(ex, "DeviationsFGQuality.ProcessRejection")
+                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ErrorLog.GenericMessage & "');", True)
             Finally
                 If (sqlConn IsNot Nothing) Then
                     sqlConn.Close()

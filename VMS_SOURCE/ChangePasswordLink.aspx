@@ -63,4 +63,28 @@
             </div>
         </ContentTemplate>
     </asp:UpdatePanel>
+
+    <%-- Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 3 - lockout countdown; the server calls vmsStartLock(seconds)
+         (kept outside the UpdatePanel so a partial postback does not wipe it) --%>
+    <div id="divLockMsg" class="errormsg" style="display:none;color:#c00;font-weight:600"></div>
+    <script type="text/javascript">
+        var vmsLockEnd = 0;
+        function vmsStartLock(seconds) {
+            var first = vmsLockEnd === 0;
+            vmsLockEnd = Date.now() + seconds * 1000;
+            if (!first) return;
+            function pad(n) { return (n < 10 ? '0' : '') + n; }
+            function tick() {
+                var box = document.getElementById('divLockMsg');
+                var btn = document.querySelector('[id$="btnSubmit"]');
+                var s = Math.max(0, Math.ceil((vmsLockEnd - Date.now()) / 1000));
+                if (s <= 0) { box.style.display = 'none'; if (btn) btn.disabled = false; vmsLockEnd = 0; return; }
+                box.style.display = 'block';
+                box.innerHTML = 'Too many failed attempts. Try again in ' + pad(Math.floor(s / 60)) + ':' + pad(s % 60);
+                if (btn) btn.disabled = true;
+                setTimeout(tick, 500);
+            }
+            tick();
+        }
+    </script>
 </asp:Content>

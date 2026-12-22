@@ -845,7 +845,9 @@ Partial Class VendorReleaseReconciliation
             gvVendorInvoiceDtls.PageIndex = 0
             BindGrid()
         Catch ex As Exception
-            lblCancelError.Text = "Could not save: " & ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message.
+            ErrorLog.Write(ex, "VendorReleaseReconciliation.btnSaveCancel_Click")
+            lblCancelError.Text = "Could not save. " & ErrorLog.GenericMessage
             ShowCancelPopup()
         End Try
     End Sub
@@ -861,7 +863,9 @@ Partial Class VendorReleaseReconciliation
             gvVendorInvoiceDtls.PageIndex = 0
             BindGrid()
         Catch ex As Exception
-            lblDocsError.Text = "Could not undo: " & ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message.
+            ErrorLog.Write(ex, "VendorReleaseReconciliation.btnUndoCancel_Click")
+            lblDocsError.Text = "Could not undo. " & ErrorLog.GenericMessage
             ShowDocsPopup()
         End Try
     End Sub

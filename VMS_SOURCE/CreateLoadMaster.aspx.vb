@@ -149,7 +149,8 @@ Partial Class CreateLoadMaster
             End If
 
             If Not File.Exists(attachmentPath) Then
-                ShowAlert("Mail attachment file was not created: " & attachmentPath)
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - do not show the server file path to the user (was "...: " & attachmentPath)
+                ShowAlert("Mail attachment file was not created.")
                 Return
             End If
 
@@ -160,7 +161,9 @@ Partial Class CreateLoadMaster
                 ShowAlert("Mail sending failed.")
             End If
         Catch ex As Exception
-            ShowAlert("Error while sending mail: " & ex.Message)
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was "Error while sending mail: " & ex.Message)
+            ErrorLog.Write(ex, "CreateLoadMaster.LoadMasterDataForMail")
+            ShowAlert("Error while sending mail. " & ErrorLog.GenericMessage)
         End Try
     End Sub
 
