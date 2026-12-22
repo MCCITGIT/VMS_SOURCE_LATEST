@@ -71,7 +71,9 @@ Partial Class Formulation_Rate_Revision_List
             ' 03-12-2026: the vendor's rate change requests (vendor: own only; HO: all or the picked vendor)
             RmGridHelper.BindPaged(gvRequests, obj.GetRateChangeRequestList(vendorCode))
         Catch ex As Exception
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "Formulation_Rate_Revision_List.BindData")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect("~/ExceptionPage.aspx")
         End Try
     End Sub

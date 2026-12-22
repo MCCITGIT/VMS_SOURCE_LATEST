@@ -35,6 +35,17 @@ Partial Class Formulation_Rate_Revision
         Return userInfo.userGroupCodeEntity = Constant.UserFormAccess.UNIT
     End Function
 
+    'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - text that may be shown for an exception: our own rule messages
+    '(ApplicationException) and the procedures' own RAISERROR/THROW messages (SQL error number >= 50000) are kept;
+    'any other error (system / SQL engine) is logged and the user gets only the generic message.
+    Private Function UserErrorText(ByVal ex As Exception, ByVal where As String) As String
+        If TypeOf ex Is ApplicationException Then Return ex.Message
+        Dim sqlEx As System.Data.SqlClient.SqlException = TryCast(ex, System.Data.SqlClient.SqlException)
+        If sqlEx IsNot Nothing AndAlso sqlEx.Number >= 50000 Then Return sqlEx.Message
+        ErrorLog.Write(ex, where)
+        Return ErrorLog.GenericMessage
+    End Function
+
     ''' <summary>HO side = HO groups and SYSADMIN (same rule as Product_Formulation.aspx).</summary>
     Private Function IsHoSide() As Boolean
         Dim g As String = Convert.ToString(userInfo.userGroupCodeEntity)
@@ -255,7 +266,8 @@ Partial Class Formulation_Rate_Revision
             RmActionPopup.ShowSuccess(Me, "Permission given: the vendor can now change the rates of all raw materials and packaging for the selected formulation(s)." & If(note = "", " The vendor has been mailed.", " " & note))
         Catch ex As Exception
             PopulateFormulation()
-            RmActionPopup.ShowError(Me, ex.Message)
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - (was ex.Message) rule messages kept, system errors logged + generic
+            RmActionPopup.ShowError(Me, UserErrorText(ex, "Formulation_Rate_Revision.btnApprove_Click"))
         End Try
     End Sub
 
@@ -276,7 +288,8 @@ Partial Class Formulation_Rate_Revision
             RmActionPopup.ShowSuccess(Me, "Request declined." & If(note = "", " The vendor has been mailed with your remark.", " " & note))
         Catch ex As Exception
             PopulateFormulation()
-            RmActionPopup.ShowError(Me, ex.Message)
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - (was ex.Message) rule messages kept, system errors logged + generic
+            RmActionPopup.ShowError(Me, UserErrorText(ex, "Formulation_Rate_Revision.btnDecline_Click"))
         End Try
     End Sub
 
@@ -299,7 +312,8 @@ Partial Class Formulation_Rate_Revision
             RmActionPopup.ShowSuccess(Me, "Your request has been sent to HO. You will be mailed when HO answers; you can follow it in the Formulation Rate Revision list." & If(note = "", " HO has been mailed.", " " & note), "Formulation_Rate_Revision_List.aspx")
         Catch ex As Exception
             PopulateFormulation()
-            RmActionPopup.ShowError(Me, ex.Message)
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - (was ex.Message) rule messages kept, system errors logged + generic
+            RmActionPopup.ShowError(Me, UserErrorText(ex, "Formulation_Rate_Revision.btnRequest_Click"))
         End Try
     End Sub
 

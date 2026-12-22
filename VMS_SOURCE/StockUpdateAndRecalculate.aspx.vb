@@ -126,7 +126,9 @@ Partial Class StockUpdateAndRecalculate
 
             End If
             Dim returnUrl As String = "~/ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.Message)
+            ErrorLog.Write(ex, "StockUpdateAndRecalculate.SaveFile")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Server.Transfer(returnUrl)
 
         Finally
@@ -209,7 +211,9 @@ Partial Class StockUpdateAndRecalculate
 
             Dim returnUrl As String = "~/ExceptionPage.aspx"
             'Session(Constant.SessionKeys.ErrMessage) = Constant.ErrorMessages.GeneralError
-            Session(Constant.SessionKeys.ErrMessage) = "Error at Line No. " + lineNo.ToString + Environment.NewLine + ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - keep the line number, log the exception text instead of showing it.
+            ErrorLog.Write(ex, "StockUpdateAndRecalculate.Readfile (line " + lineNo.ToString + ")")
+            Session(Constant.SessionKeys.ErrMessage) = "Error at Line No. " + lineNo.ToString + Environment.NewLine + ErrorLog.GenericMessage
             Server.Transfer(returnUrl)
         Finally
             'sqlConn.Close()

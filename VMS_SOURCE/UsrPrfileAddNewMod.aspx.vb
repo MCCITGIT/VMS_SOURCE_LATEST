@@ -9,6 +9,15 @@ Partial Class UsrPrfileAddNewMod
 
     Protected Sub Page_Load(ByVal sender As Object, ByVal e As System.EventArgs) Handles Me.Load
 
+        ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT - the page only relied on the menu to hide it; anyone logged in could
+        ' open the URL and add/modify users. Now: login required, and only users whose menu includes User Profile (SYSADMIN).
+        If Session(Constant.SessionKeys.UserInfo) Is Nothing Then
+            Response.Redirect("~/Login.aspx")
+        End If
+        If Not CanManageUsers(CType(Session(Constant.SessionKeys.UserInfo), VMSUserEntity)) Then
+            Response.Redirect("~/Home.aspx")
+        End If
+
         AddAttributes()
         If Not IsPostBack Then
             'SeniorityddlIncrement()
@@ -63,6 +72,41 @@ Partial Class UsrPrfileAddNewMod
     '        End While
     '    End Sub
     '#End Region
+
+#Region "Access check and stored passwords (VAPT)"
+    ' Modified-by MUKESH BHAGAT on 22-12-2026 : SYSADMIN, or any user whose menu (LoginUserAccessForms_Get_vr1, the same list the
+    ' master page shows) contains the User Profile screen. A failing check is logged and treated as "no access".
+    Private Function CanManageUsers(ByVal userInfo As VMSUserEntity) As Boolean
+        If userInfo Is Nothing Then Return False
+        If userInfo.userGroupCodeEntity = Constant.UserFormAccess.SYSADMIN Then Return True
+        Try
+            Dim menuSet As DataSet = New UserLogin().LoginUserFormAccess(userInfo.userCompanyEntity, userInfo.userIDEntity, userInfo.userGroupCodeEntity)
+            If menuSet Is Nothing OrElse menuSet.Tables.Count = 0 Then Return False
+            For Each r As DataRow In menuSet.Tables(0).Rows
+                Dim link As String = If(r("fmm_link") Is DBNull.Value, String.Empty, r("fmm_link").ToString().Trim())
+                If link.StartsWith("UsrPrflListNewMod.aspx", StringComparison.OrdinalIgnoreCase) OrElse link.StartsWith("UsrPrfileAddNewMod.aspx", StringComparison.OrdinalIgnoreCase) Then Return True
+            Next
+        Catch ex As Exception
+            ErrorLog.Write(ex, "UsrPrfileAddNewMod.aspx CanManageUsers")
+        End Try
+        Return False
+    End Function
+
+    ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT - the current and 3 old passwords used to be written into hidden fields
+    ' (hdnpwd, hdnpwd1-3) and a label (lblPassword, also kept in ViewState), i.e. sent to the browser. They are now read from
+    ' the database only at save time and never leave the server. Returns {current, old1, old2, old3}.
+    Private Function GetStoredPasswords(ByVal company As String, ByVal userId As String) As String()
+        Dim result As String() = {String.Empty, String.Empty, String.Empty, String.Empty}
+        Dim ds As DataSet = New UserProfile().User_Edit_Get(company, userId)
+        If (Not (ds Is Nothing) AndAlso ds.Tables.Count > 0 AndAlso Not (ds.Tables(0) Is Nothing) AndAlso ds.Tables(0).Rows.Count > 0) Then
+            Dim cols As String() = {"usp_pswd", "usp_old_pswd1", "usp_old_pswd2", "usp_old_pswd3"}
+            For i As Integer = 0 To 3
+                result(i) = IIf(ds.Tables(0).Rows(0)(cols(i)).Equals(DBNull.Value), String.Empty, ds.Tables(0).Rows(0)(cols(i)))
+            Next
+        End If
+        Return result
+    End Function
+#End Region
 
 #Region "AddAttributes"
 
@@ -330,20 +374,26 @@ Partial Class UsrPrfileAddNewMod
         oUserProfile.usplastname = txtLastName.Text
         oUserProfile.uspinitials = txtShortName.Text
         oUserProfile.uspgroupcode = ddlUserGroup.SelectedValue
+        ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT - stored passwords come from the database (server side) instead of the
+        ' hidden fields hdnpwd/hdnpwd1-3 that used to carry them to the browser and back. Same logic as before.
+        Dim storedPwd As String() = {String.Empty, String.Empty, String.Empty, String.Empty}
+        If btnSubmit.Text = Constant.GeneralMessages.btnUpdate Then
+            storedPwd = GetStoredPasswords(userInfo.userCompanyEntity, Request.QueryString(Constant.SessionKeys.UserId))
+        End If
         If btnSubmit.Text = Constant.GeneralMessages.btnUpdate And rbtnIntPasswordY.Checked Then
             oUserProfile.usppswd = "9999"
             If btnSubmit.Text = Constant.GeneralMessages.btnUpdate Then
-                If hdnpwd1.Value = String.Empty Then
-                    oUserProfile.uspoldpswd1 = hdnpwd.Value
+                If storedPwd(1) = String.Empty Then
+                    oUserProfile.uspoldpswd1 = storedPwd(0)
                     oUserProfile.uspoldpswd2 = String.Empty
                     oUserProfile.uspoldpswd3 = String.Empty
                 End If
-                If hdnpwd2.Value = String.Empty Then
-                    oUserProfile.uspoldpswd2 = hdnpwd.Value
+                If storedPwd(2) = String.Empty Then
+                    oUserProfile.uspoldpswd2 = storedPwd(0)
                     oUserProfile.uspoldpswd3 = String.Empty
                 End If
-                If hdnpwd3.Value = String.Empty Then
-                    oUserProfile.uspoldpswd3 = hdnpwd.Value
+                If storedPwd(3) = String.Empty Then
+                    oUserProfile.uspoldpswd3 = storedPwd(0)
                 End If
             Else
                 oUserProfile.uspoldpswd1 = String.Empty
@@ -352,7 +402,7 @@ Partial Class UsrPrfileAddNewMod
             End If
         Else
             If btnSubmit.Text = Constant.GeneralMessages.btnUpdate Then
-                oUserProfile.usppswd = hdnpwd.Value
+                oUserProfile.usppswd = storedPwd(0)       ' Modified-by MUKESH BHAGAT on 22-12-2026 : was hdnpwd.Value
             Else
                 oUserProfile.usppswd = "9999"
             End If
@@ -450,7 +500,8 @@ Partial Class UsrPrfileAddNewMod
         PopulateUserset = UserFunctionclass.User_Edit_Get(userInfo.userCompanyEntity, Request.QueryString(Constant.SessionKeys.UserId))
         If (Not (PopulateUserset Is Nothing) AndAlso PopulateUserset.Tables.Count > 0 AndAlso Not (PopulateUserset.Tables(0) Is Nothing) AndAlso PopulateUserset.Tables(0).Rows.Count > 0) Then
             Dim oUserProfile As New UserProfileEntity
-            lblPassword.Text = IIf(PopulateUserset.Tables(0).Rows(0)("usp_pswd").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)("usp_pswd"))
+            ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT - the stored password is no longer put on the page (was lblPassword.Text)
+            'lblPassword.Text = IIf(PopulateUserset.Tables(0).Rows(0)("usp_pswd").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)("usp_pswd"))
 
             txtUserID.Text = IIf(PopulateUserset.Tables(0).Rows(0)("usp_user_id").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)("usp_user_id"))
             txtUserID.Enabled = False
@@ -487,10 +538,12 @@ Partial Class UsrPrfileAddNewMod
             'ddlUserGroup.SelectedValue = IIf(PopulateUserset.Tables(0).Rows(0)("").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)(""))
             'ddlSeniority.SelectedValue = IIf(PopulateUserset.Tables(0).Rows(0)("usp_seniority").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)("usp_seniority"))
             txtBloodGroup.Text = IIf(PopulateUserset.Tables(0).Rows(0)("usp_blood_group").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)("usp_blood_group"))
-            hdnpwd.Value = IIf(PopulateUserset.Tables(0).Rows(0)("usp_pswd").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)("usp_pswd"))
-            hdnpwd1.Value = IIf(PopulateUserset.Tables(0).Rows(0)("usp_old_pswd1").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)("usp_old_pswd1"))
-            hdnpwd2.Value = IIf(PopulateUserset.Tables(0).Rows(0)("usp_old_pswd2").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)("usp_old_pswd2"))
-            hdnpwd3.Value = IIf(PopulateUserset.Tables(0).Rows(0)("usp_old_pswd3").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)("usp_old_pswd3"))
+            ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT - current and old passwords are no longer written into hidden fields;
+            ' InsertUserProfile reads them from the database (GetStoredPasswords) when saving.
+            'hdnpwd.Value = IIf(PopulateUserset.Tables(0).Rows(0)("usp_pswd").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)("usp_pswd"))
+            'hdnpwd1.Value = IIf(PopulateUserset.Tables(0).Rows(0)("usp_old_pswd1").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)("usp_old_pswd1"))
+            'hdnpwd2.Value = IIf(PopulateUserset.Tables(0).Rows(0)("usp_old_pswd2").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)("usp_old_pswd2"))
+            'hdnpwd3.Value = IIf(PopulateUserset.Tables(0).Rows(0)("usp_old_pswd3").Equals(DBNull.Value), String.Empty, PopulateUserset.Tables(0).Rows(0)("usp_old_pswd3"))
             If PopulateUserset.Tables(0).Rows(0)("usp_incentive_yn").Equals(DBNull.Value) Then
                 rbtnIncApplicableN.Checked = True
             ElseIf PopulateUserset.Tables(0).Rows(0)("usp_incentive_yn").ToString.Trim = Constant.Common.ActiveStatus Then
@@ -536,6 +589,8 @@ Partial Class UsrPrfileAddNewMod
     End Sub
 
     Protected Sub btnShowPassword_Click(ByVal sender As Object, ByVal e As System.EventArgs) Handles btnShowPassword.Click
+        ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT - passwords are never shown (hidden F2 "Show Pass" used to display it)
+        lblPassword.Text = "Passwords are not shown. To give the user a new password, set Initialize Password = Yes and save."
         lblPassword.Visible = True
     End Sub
 End Class

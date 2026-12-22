@@ -178,7 +178,9 @@ Partial Class VendorDispatchDetails
 
         Catch ex As Exception
             Dim returnUrl As String = "~/ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "VendorDispatchDetails.gvVendorDispatch_RowCommand")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect(returnUrl)
         End Try
 
@@ -355,7 +357,9 @@ Partial Class VendorDispatchDetails
         Catch ex As Exception
             If Not (sqlTrans Is Nothing) Then sqlTrans.Rollback()
             Dim returnUrl As String = "~/ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "VendorDispatchDetails.btnSave_Click")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect(returnUrl)
         Finally
             If Not (sqlConn Is Nothing) Then

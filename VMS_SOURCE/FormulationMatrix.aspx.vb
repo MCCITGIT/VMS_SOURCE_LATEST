@@ -368,7 +368,9 @@ Partial Class FormulationMatrix
                 ShowInlineValidation("Grid", "Unable to save formulation matrix. Please try again.")
             End If
         Catch ex As Exception
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "FormulationMatrix.gvFormulationMatrix_RowCommand")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect("~/ExceptionPage.aspx")
         End Try
     End Sub

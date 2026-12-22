@@ -27,6 +27,75 @@ Partial Class Product_Formulation
     Private gridRatioTotal As Decimal = 0D
     Private gridSkuPrice As Decimal = 0D
 
+    ' Modified by MUKESH BHAGAT 17-12-2026 - formulation A1-A6: vendor-specific standard, location freight, renegotiation, Material Dept
+    ' review by selected raw materials, per-pack Discount / Freight Cost instead of Margin. Everything new is behind Vr2() = the Support
+    ' Override FORMULATION_VR2 (default Y); N = the old procedures and the old screen (margin, common freight, no renegotiation).
+    ' Modified by MUKESH BHAGAT 17-Dec-2026 (fix3) - depot freight is read only in a rate revision (also the Discount box); ValidateDepotFreight names saved-but-inactive depots and echoes no posted code;
+    ' legacy pack freight note; mail delivered price uses the 2dp pack total like the page script; SP messages are HtmlEncoded before the popup.
+    ' Modified by MUKESH BHAGAT 17-12-2026 - depot freight: Depots multi-select after Shade + "Location-wise freight" input grid (depot x pack size, Rs per kg, delivered price);
+    ' per-pack Freight Cost removed (freight_amt always 0); saved through opc_sku_formulation_save_vr3 (@depot_freight); mails carry the depot x pack table.
+    ' Modified by MUKESH BHAGAT 18-Dec-2026 - pack sizes open by default for a new entry; a ticked pack with no entry (no material amount, processing fee, labour, discount or depot freight above 0) is silently
+    ' skipped on Submit (PackRows / PackEntered / DropEmptyPacks); at least one pack must be entered. Page script: PF_SKIP, pfPackEntered.
+    Private _vr2 As Nullable(Of Boolean)
+    Protected Function Vr2() As Boolean
+        If Not _vr2.HasValue Then
+            Try
+                _vr2 = SupportOverrideClass.FormulationVr2()
+            Catch
+                _vr2 = True
+            End Try
+        End If
+        Return _vr2.Value
+    End Function
+
+    ''' <summary>The formulation read through the _vr2 procedure (discount / freight per pack, renegotiation columns) or the old one.</summary>
+    Private Function GetFormulationDs(ByVal sfId As Integer) As DataSet
+        If Vr2() Then Return New OPC_VendorClass().GetSkuFormulationVr2(sfId)
+        Return New OPC_VendorClass().GetSkuFormulation(sfId)
+    End Function
+
+    ''' <summary>True while the loaded row belongs to a price renegotiation by HO MAIN (the approved release it was opened on, or its revision).</summary>
+    Private Function RenegoMode() As Boolean
+        Return Vr2() AndAlso Convert.ToString(ViewState("RenegoMode")) = "Y"
+    End Function
+
+    ''' <summary>The Material Dept sees raw material prices only: no packaging section for a Material Dept login (HO keeps everything).</summary>
+    Protected Function HidePackaging() As Boolean
+        Return Vr2() AndAlso (MaterialMode() OrElse (IsMaterialUser() AndAlso Not IsHoUser()))
+    End Function
+
+    ''' <summary>Note beside a pack that was saved with the old margin: the margin is no longer applied to a new price.</summary>
+    Protected Function LegacyMarginNote(ByVal margin As Object) As String
+        If Not Vr2() Then Return ""
+        Dim m As Decimal = ParseDecimal(Convert.ToString(margin))
+        If m <= 0D Then Return ""
+        Return "<span class='pf-muted' style='margin-left:8px;font-size:11px;'>saved with the old margin " & m.ToString("0.##", CultureInfo.InvariantCulture) & " % (no longer used - a new save has none)</span>"
+    End Function
+
+    ''' <summary>Modified by MUKESH BHAGAT 17-Dec-2026: note on a pack loaded with an old pack freight (pch_freight_amt &gt; 0): that freight was part of the stored price and is not carried on.</summary>
+    Protected Function LegacyFreightNote(ByVal packSize As Object) As String
+        If Not Vr2() Then Return ""
+        Dim h As Hashtable = TryCast(ViewState("LegacyFrt"), Hashtable)
+        If h Is Nothing Then Return ""
+        Dim k As String = Convert.ToString(packSize).Trim().ToLowerInvariant()
+        If Not h.ContainsKey(k) Then Return ""
+        Return "<span class='pf-muted' style='margin-left:8px;font-size:11px;'>old pack freight Rs " & Server.HtmlEncode(Convert.ToString(h(k))) & " was part of the stored price - enter freight per depot below</span>"
+    End Function
+
+    ''' <summary>HO ticks the raw materials to send for review: only on the newest revision waiting for HO (or already with the Material Dept).</summary>
+    Private Function MatSelectMode() As Boolean
+        Return Convert.ToString(ViewState("MatSelectMode")) = "Y"
+    End Function
+
+    ''' <summary>"|code|code|" of the raw materials selected in the latest send to the Material Dept (empty = no selection known).</summary>
+    Private Function MatSelectedText() As String
+        Return Convert.ToString(ViewState("MatSel"))
+    End Function
+
+    Private Function IsMatSelected(ByVal code As String) As Boolean
+        Return MatSelectedText().IndexOf("|" & Convert.ToString(code).Trim().ToUpperInvariant() & "|", StringComparison.Ordinal) >= 0
+    End Function
+
     Protected Sub Page_PreRender(ByVal sender As Object, ByVal e As System.EventArgs) Handles Me.PreRender
         If Not txtProductSearch.Enabled OrElse String.Equals(txtProductSearch.Attributes("readonly"), "readonly", StringComparison.OrdinalIgnoreCase) Then
             ScriptManager.RegisterStartupScript(Me, Me.GetType(), "lockProductSearch", "syncProductResetButtonState();", True)
@@ -39,8 +108,10 @@ Partial Class Product_Formulation
         If IsPostBack AndAlso userInfo.userGroupCodeEntity = Constant.UserFormAccess.UNIT Then HideVendorColumn()
         If Not CanSeeInternal() OrElse IsStdMode() Then HideInternalColumns()      ' Material Dept figures are never rendered for a vendor (nor in the HO standard entry)
         If CanSeeInternal() AndAlso Not IsStdMode() Then pfSectionEntry.Attributes("class") = "pf-section pf-has-internal"      ' room for the two internal columns
-        divFreight.Visible = FreightAllowed()          ' freight only for vendors onboarded with freight = Y
+        ' 17-12-2026: with FORMULATION_VR2 freight is a per-pack field for every vendor (the unit_freight_yn gate and the common box are gone)
+        divFreight.Visible = If(Vr2(), False, FreightAllowed())          ' old: freight only for vendors onboarded with freight = Y
         ApplyModeUi()
+        RenderDepotFreight()
         If LastSentRates().Count > 0 Then pfSectionEntry.Attributes("class") = Convert.ToString(pfSectionEntry.Attributes("class")).Replace(" pf-has-sent", "") & " pf-has-sent"      ' one more column: narrower ones
         LastApprovedRates()
         litLastPack.Text = ""      ' 09-12-2026: the figures now sit beside each pack's entry fields (Last sent / Last approved columns)
@@ -77,11 +148,22 @@ Partial Class Product_Formulation
             Dim pnlLoss As Panel = TryCast(gvVendorRawMat.FooterRow.FindControl("pnlLoss"), Panel)
             If pnlLoss IsNot Nothing Then pnlLoss.Visible = Not std
         End If
+        If Vr2() Then spnPackHowTo.InnerText = "Tick the pack sizes below; each ticked size opens with its own packaging material lines, Processing fee and Discount (per pack)." &
+                                               If(DepotShown(), " Freight is entered per depot and pack size in Location-wise freight below the packs (depots are picked after Shade).", "")      ' 17-12-2026: the per-pack Freight Cost box is gone
+        divStep1.Visible = std AndAlso Vr2() : divStep3.Visible = std AndAlso Vr2() : pnlStdVendorPick.Visible = std AndAlso Vr2()          ' 21-12-2026: numbered steps + vendor picker of the HO entry
+        pnlStdVendor.Visible = std AndAlso Vr2()          ' A1/A2: HO picks a vendor to give it its own copy of the standard
+        pnlMatSelBar.Visible = MatSelectMode() AndAlso Not std
+        If Not std AndAlso HidePackaging() Then pfSectionPack.Visible = False          ' A5: Material Dept never sees packaging prices
         If std Then
             divFxVendor.Visible = False : divFxSupplier.Visible = False
             pfSectionPack.Visible = False : divVerGrid.Visible = False
             btnSubmit.Visible = False
-            btnSaveStd.Visible = GetGridTable().Rows.Count > 0
+            ' vendor chosen without its own copy: the main formulation is shown for reference, HO first presses "Copy main formulation for this vendor"
+            btnSaveStd.Visible = GetGridTable().Rows.Count > 0 AndAlso (Not Vr2() OrElse StdVendor() = "" OrElse Convert.ToString(ViewState("StdVendorSpecific")) = "Y" OrElse StdCopyPending() OrElse TickedStdVendors().Count > 0)      ' Modified by MUKESH BHAGAT 18-Dec-2026: a prepared (not yet saved) copy can be saved
+            btnSaveStd.Text = If(Vr2(), "Save for the selected vendors", "Save standard formulation")
+            btnStdVendorCopy.Visible = StdVendor() <> "" AndAlso Convert.ToString(ViewState("StdVendorSpecific")) <> "Y" AndAlso Not StdCopyPending()
+            btnStdVendorRemove.Visible = StdVendor() <> "" AndAlso Convert.ToString(ViewState("StdVendorSpecific")) = "Y"
+            btnStdCopyFrom.Visible = Vr2() : ddlStdCopyFrom.Visible = Vr2()          ' 18-12-2026: copy any formulation to the picked vendor
             lblEntryTitle.Text = "Standard formulation (HO)"
             lblEntrySub.Text = "Pick Brand, Product and Shade, then add the raw materials with their percentage. Total must be exactly 100 %. Vendors see these lines locked and only enter their price and packaging."
         Else
@@ -112,6 +194,7 @@ Partial Class Product_Formulation
         If Not IsPostBack Then
             BrandDetailsListLoad()
             VendorDetailsListLoad()
+            StdVendorListLoad()
             SupplierListLoad()
             LoadMaterialPeople()
             InitializeGridTable()
@@ -134,7 +217,7 @@ Partial Class Product_Formulation
                 BindPacks()
                 BindScopeLookups()
                 If stdRow IsNot Nothing AndAlso ddlShade.Items.FindByValue(Convert.ToString(stdRow("ssf_shade_code")).Trim()) IsNot Nothing Then ddlShade.SelectedValue = Convert.ToString(stdRow("ssf_shade_code")).Trim()
-                If Not IsStdMode() Then BindPackList()      ' 07-12-2026 MUKESH BHAGAT: the shade is prefilled above, so its pack sizes must be listed now
+                If Not IsStdMode() Then BindPackList() : BindPacks()      ' 07-12-2026 MUKESH BHAGAT: the shade is prefilled above, so its pack sizes must be listed now (18-Dec-2026: and opened by default - bound again)
                 ReloadStandardRows()      ' the standard's lines (vendor: locked, price empty; HO: editable), or the "pick Brand, Product and Shade" note
             End If
         End If
@@ -226,6 +309,7 @@ Partial Class Product_Formulation
 
     ''' <summary>Freight rate (Rs per kg / litre) of the common charges; pack freight = rate x pack content (02-11-2026).</summary>
     Private Function FreightRate() As Decimal
+        If Vr2() Then Return 0D          ' 17-12-2026: freight is per pack now (txtPackFreight); the common box is not used
         If Not FreightAllowed() Then Return 0D          ' vendor onboarded without freight: never saved, whatever the box holds
         Return Math.Max(0D, ParseDecimal(txtComFreight.Text))
     End Function
@@ -348,6 +432,28 @@ Partial Class Product_Formulation
         Return String.Join(", ", names)
     End Function
 
+    ' Modified by MUKESH BHAGAT 17-Dec-2026: rawmat_code (upper) -> HTML-encoded supplier / contact / phone of the raw materials sent to the Material Dept
+    Private _matSup As New Dictionary(Of String, String)()
+    Private Sub LoadMatSupplierInfo()
+        _matSup.Clear()
+        Dim sfId As Integer = ParseInteger(hdnId.Value)
+        If sfId <= 0 OrElse Not Vr2() OrElse IsStdMode() OrElse Not CanSeeInternal() OrElse Not (MaterialMode() OrElse MatSelectMode()) Then Exit Sub
+        Try
+            For Each ir As DataRow In New OPC_VendorClass().GetFormulationMaterialItems(sfId).Rows
+                Dim nm As String = Convert.ToString(ir("supplier_name")).Trim()
+                Dim cp As String = Convert.ToString(ir("supplier_contact_person")).Trim()
+                Dim ph As String = Convert.ToString(ir("supplier_mobile")).Trim()
+                If nm = "" AndAlso cp = "" AndAlso ph = "" Then Continue For
+                Dim t As String = Server.HtmlEncode(nm)
+                If cp <> "" Then t &= "<br/>" & Server.HtmlEncode(cp)
+                If ph <> "" Then t &= "<br/>Ph: " & Server.HtmlEncode(ph)
+                _matSup(Convert.ToString(ir("rawmat_code")).Trim().ToUpperInvariant()) = t
+            Next
+        Catch
+            _matSup.Clear()
+        End Try
+    End Sub
+
     Private Sub BindRawMatGrid()
         gridRatioTotal = 0D
         gridSkuPrice = 0D
@@ -355,6 +461,9 @@ Partial Class Product_Formulation
         gvVendorRawMat.Columns(2).Visible = Not IsStdMode()      ' supplier per raw material: vendor side only
         For Each actCol As DataControlField In gvVendorRawMat.Columns
             If actCol.HeaderText = "Action" Then actCol.Visible = IsStdMode()      ' 04-12-2026: the only action is removing a raw material - HO in standard entry only
+        Next
+        For Each rateCol As DataControlField In gvVendorRawMat.Columns
+            If rateCol.HeaderText.StartsWith("Rate (") Then rateCol.Visible = Not (IsStdMode() AndAlso Vr2())          ' 21-12-2026: HO enters raw materials and percentages only; vendors enter the prices
         Next
         Dim showLast As Boolean = LastApprovedRates().Count > 0      ' column only when there is an approved rate to compare with
         For Each lastCol As DataControlField In gvVendorRawMat.Columns
@@ -366,8 +475,20 @@ Partial Class Product_Formulation
             If sentCol.HeaderText.StartsWith("Last sent") Then sentCol.Visible = showSent
         Next
         tdSentEntry.Visible = showSent
+        For Each selCol As DataControlField In gvVendorRawMat.Columns
+            If selCol.HeaderText = "Review by Material Dept" Then selCol.Visible = MatSelectMode() AndAlso Not IsStdMode()      ' A5: HO ticks the raw materials to review
+        Next
+        ' Modified by MUKESH BHAGAT 17-Dec-2026: supplier name / contact / phone of the selected raw materials (Material Dept and HO)
+        LoadMatSupplierInfo()
+        For Each supCol As DataControlField In gvVendorRawMat.Columns
+            If supCol.HeaderText = "Supplier / phone" Then supCol.Visible = _matSup.Count > 0
+        Next
         gvVendorRawMat.DataSource = dt
         gvVendorRawMat.DataBind()
+        If IsStdMode() AndAlso Vr2() AndAlso gvVendorRawMat.FooterRow IsNot Nothing Then
+            Dim pl As Control = gvVendorRawMat.FooterRow.FindControl("pnlLoss")
+            If pl IsNot Nothing Then pl.Visible = False          ' process loss is a vendor-side price item
+        End If
         ' 07-12-2026 MUKESH BHAGAT: on a saved version SetEditable decides - re-binding must not show Submit to someone who cannot edit
         If ParseInteger(hdnId.Value) = 0 Then btnSubmit.Visible = dt.Rows.Count > 0
         lblNextSn.Text = (dt.Rows.Count + 1).ToString()      ' entry line shows the number the next raw material will get
@@ -398,6 +519,8 @@ Partial Class Product_Formulation
     Private Class PackRef
         Public Proc As Decimal
         Public Margin As Decimal
+        Public Disc As Decimal          ' 17-12-2026: per-pack discount / freight cost (Rs per kg)
+        Public Frt As Decimal
         Public Total As Decimal
         Public Lines As New Dictionary(Of String, Decimal)(StringComparer.OrdinalIgnoreCase)
     End Class
@@ -429,6 +552,8 @@ Partial Class Product_Formulation
         Select Case field
             Case "proc" : Return r.Proc.ToString("0.00", inv)
             Case "margin" : Return r.Margin.ToString("0.##", inv)
+            Case "disc" : Return r.Disc.ToString("0.00", inv)
+            Case "frt" : Return r.Frt.ToString("0.00", inv)
             Case Else
                 Dim html As String = "<b>" & r.Total.ToString("0.00", inv) & "</b>"
                 Dim now As Decimal = 0D
@@ -461,13 +586,13 @@ Partial Class Product_Formulation
             Dim sfId As Integer = ParseInteger(hdnId.Value)
             If sfId > 0 AndAlso Not IsStdMode() Then
                 Dim obj As New OPC_VendorClass()
-                Dim cur As DataSet = obj.GetSkuFormulation(sfId)
+                Dim cur As DataSet = GetFormulationDs(sfId)
                 If cur IsNot Nothing AndAlso cur.Tables.Count > 0 AndAlso cur.Tables(0).Rows.Count > 0 Then
                     Dim h As DataRow = cur.Tables(0).Rows(0)
                     Dim status As String = Convert.ToString(h("sf_status")).Trim().ToUpperInvariant()
                     Dim prevId As Integer = ParseInteger(Convert.ToString(h("sf_prev_sf_id")))
                     If prevId > 0 AndAlso (status.StartsWith("PENDING") OrElse status = "REJECTED") Then
-                        Dim prev As DataSet = obj.GetSkuFormulation(prevId)
+                        Dim prev As DataSet = GetFormulationDs(prevId)
                         If prev IsNot Nothing AndAlso prev.Tables.Count > 1 AndAlso prev.Tables(0).Rows.Count > 0 Then
                             Dim p As DataRow = prev.Tables(0).Rows(0)
                             If Convert.ToString(p("sf_cycle_no")) = Convert.ToString(h("sf_cycle_no")) Then
@@ -481,6 +606,7 @@ Partial Class Product_Formulation
                                     For Each pr As DataRow In prev.Tables(2).Rows
                                         Dim ref As New PackRef()
                                         ref.Proc = Convert.ToDecimal(pr("pch_processing_fee")) : ref.Margin = Convert.ToDecimal(pr("pch_margin_pct")) : ref.Total = Convert.ToDecimal(pr("pch_total"))
+                                        If pr.Table.Columns.Contains("pch_discount_amt") Then ref.Disc = Convert.ToDecimal(pr("pch_discount_amt")) : ref.Frt = Convert.ToDecimal(pr("pch_freight_amt"))
                                         For Each l As DataRow In prev.Tables(3).Select("pcd_hdr_id = " & Convert.ToInt32(pr("pch_id")))
                                             ref.Lines(Convert.ToString(l("pcd_cost_name")).Trim()) = Convert.ToDecimal(l("pcd_amount"))
                                         Next
@@ -508,7 +634,8 @@ Partial Class Product_Formulation
         Dim inv As CultureInfo = CultureInfo.InvariantCulture
         Dim sb As New StringBuilder()
         sb.Append("<div class='pf-last-pack'><b>Last sent packaging - " & Server.HtmlEncode(lastSentUser) & "</b>")
-        sb.Append("<table><tr><th>Pack size</th><th>Packaging material</th><th>Processing / kg</th><th>Margin %</th><th>Price / kg (&#8377;)</th></tr>")
+        Dim vr As Boolean = Vr2() AndAlso prev.Tables(2).Columns.Contains("pch_discount_amt")
+        sb.Append("<table><tr><th>Pack size</th><th>Packaging material</th><th>Processing / kg</th>" & If(vr, "<th>Discount / kg</th>", "<th>Margin %</th>") & "<th>Price / kg (&#8377;)</th></tr>")
         For Each p As DataRow In prev.Tables(2).Rows
             Dim pack As String = Convert.ToString(p("pch_pack_size")).Trim()
             Dim lines As New List(Of String)()
@@ -523,7 +650,8 @@ Partial Class Product_Formulation
                 End If
             Next
             sb.Append("<tr><td>" & Server.HtmlEncode(pack) & "</td><td>" & String.Join(", ", lines.ToArray()) & "</td><td class='r'>" & Convert.ToDecimal(p("pch_processing_fee")).ToString("0.00", inv) &
-                      "</td><td class='r'>" & Convert.ToDecimal(p("pch_margin_pct")).ToString("0.##", inv) & "</td><td class='r'><b>" & old.ToString("0.00", inv) & "</b>" & change & "</td></tr>")
+                      "</td>" & If(vr, "<td class='r'>" & Convert.ToDecimal(p("pch_discount_amt")).ToString("0.00", inv) & "</td>",
+                                       "<td class='r'>" & Convert.ToDecimal(p("pch_margin_pct")).ToString("0.##", inv) & "</td>") & "<td class='r'><b>" & old.ToString("0.00", inv) & "</b>" & change & "</td></tr>")
         Next
         sb.Append("</table></div>")
         Return sb.ToString()
@@ -564,7 +692,8 @@ Partial Class Product_Formulation
         Dim first As DataRow = ds.Tables(0).Rows(0)
         Dim sb As New StringBuilder()
         sb.Append("<div class='pf-last-pack'><b>Last approved packaging - Release " & Convert.ToString(first("release_no")) & "</b>")
-        sb.Append("<table><tr><th>Pack size</th><th>Packaging material</th><th>Processing / kg</th><th>Margin %</th><th>Price / kg (&#8377;)</th></tr>")
+        Dim vr As Boolean = Vr2() AndAlso ds.Tables(1).Columns.Contains("pch_discount_amt")
+        sb.Append("<table><tr><th>Pack size</th><th>Packaging material</th><th>Processing / kg</th>" & If(vr, "<th>Discount / kg</th>", "<th>Margin %</th>") & "<th>Price / kg (&#8377;)</th></tr>")
         For Each p As DataRow In ds.Tables(1).Rows
             Dim pack As String = Convert.ToString(p("pack_size")).Trim()
             Dim lines As New List(Of String)()
@@ -572,7 +701,8 @@ Partial Class Product_Formulation
                 If String.Equals(Convert.ToString(l("pack_size")).Trim(), pack, StringComparison.OrdinalIgnoreCase) Then lines.Add(Server.HtmlEncode(Convert.ToString(l("cost_name"))) & " " & Convert.ToDecimal(l("amount")).ToString("0.00", CultureInfo.InvariantCulture))
             Next
             sb.Append("<tr><td>" & Server.HtmlEncode(pack) & "</td><td>" & String.Join(", ", lines.ToArray()) & "</td><td class='r'>" & Convert.ToDecimal(p("processing_fee")).ToString("0.00", CultureInfo.InvariantCulture) &
-                      "</td><td class='r'>" & Convert.ToDecimal(p("margin_pct")).ToString("0.##", CultureInfo.InvariantCulture) & "</td><td class='r'><b>" & Convert.ToDecimal(p("pack_total")).ToString("0.00", CultureInfo.InvariantCulture) & "</b></td></tr>")
+                      "</td>" & If(vr, "<td class='r'>" & Convert.ToDecimal(p("pch_discount_amt")).ToString("0.00", CultureInfo.InvariantCulture) & "</td>",
+                                       "<td class='r'>" & Convert.ToDecimal(p("margin_pct")).ToString("0.##", CultureInfo.InvariantCulture) & "</td>") & "<td class='r'><b>" & Convert.ToDecimal(p("pack_total")).ToString("0.00", CultureInfo.InvariantCulture) & "</b></td></tr>")
         Next
         sb.Append("</table></div>")
         Return sb.ToString()
@@ -584,7 +714,7 @@ Partial Class Product_Formulation
             lastApproved = New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
             Dim sfId As Integer = ParseInteger(hdnId.Value)
             If sfId > 0 AndAlso Not IsStdMode() Then
-                Dim ds As DataSet = New OPC_VendorClass().GetFormulationLastApproved(sfId)
+                Dim ds As DataSet = If(Vr2(), New OPC_VendorClass().GetFormulationLastApprovedVr2(sfId), New OPC_VendorClass().GetFormulationLastApproved(sfId))
                 If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then
                     For Each r As DataRow In ds.Tables(0).Rows
                         lastApproved(Convert.ToString(r("rawmat_code")).Trim()) = Convert.ToDecimal(r("price")).ToString("0.00", CultureInfo.InvariantCulture)
@@ -597,6 +727,7 @@ Partial Class Product_Formulation
                         For Each ar As DataRow In ds.Tables(1).Rows
                             Dim aref As New PackRef()
                             aref.Proc = Convert.ToDecimal(ar("processing_fee")) : aref.Margin = Convert.ToDecimal(ar("margin_pct")) : aref.Total = Convert.ToDecimal(ar("pack_total"))
+                            If ar.Table.Columns.Contains("pch_discount_amt") Then aref.Disc = Convert.ToDecimal(ar("pch_discount_amt")) : aref.Frt = Convert.ToDecimal(ar("pch_freight_amt"))
                             Dim pk As String = PackKey(ar("pack_size"))
                             For Each l As DataRow In ds.Tables(2).Rows
                                 If String.Equals(PackKey(l("pack_size")), pk, StringComparison.OrdinalIgnoreCase) Then aref.Lines(Convert.ToString(l("cost_name")).Trim()) = Convert.ToDecimal(l("amount"))
@@ -607,12 +738,13 @@ Partial Class Product_Formulation
                 End If
                 ' 07-12-2026: approved packaging figures, for the page script to highlight what differs (keys are lower case)
                 hdnLastPack.Value = ""
-                If ds IsNot Nothing AndAlso ds.Tables.Count > 2 Then
+                If ds IsNot Nothing AndAlso ds.Tables.Count > 2 AndAlso Not HidePackaging() Then   ' 17-12-2026 QA fix: no packaging figures in the page source of a Material Dept user
                     Dim map As New Dictionary(Of String, Decimal)()
                     For Each r As DataRow In ds.Tables(1).Rows
                         Dim pack As String = Convert.ToString(r("pack_size")).Trim().ToLowerInvariant()
                         map(pack & "##proc") = Convert.ToDecimal(r("processing_fee"))
                         map(pack & "##margin") = Convert.ToDecimal(r("margin_pct"))
+                        If r.Table.Columns.Contains("pch_discount_amt") Then map(pack & "##disc") = Convert.ToDecimal(r("pch_discount_amt")) : map(pack & "##frt") = Convert.ToDecimal(r("pch_freight_amt"))
                     Next
                     For Each r As DataRow In ds.Tables(2).Rows
                         map(Convert.ToString(r("pack_size")).Trim().ToLowerInvariant() & "||" & Convert.ToString(r("cost_name")).Trim().ToLowerInvariant()) = Convert.ToDecimal(r("amount"))
@@ -671,6 +803,15 @@ Partial Class Product_Formulation
             If txtRowSup IsNot Nothing AndAlso rv IsNot Nothing Then txtRowSup.Text = Convert.ToString(rv("supplier_name")).Trim()
             Dim btnDel As LinkButton = TryCast(e.Row.FindControl("btnDeleteRow"), LinkButton)
             If btnDel IsNot Nothing Then btnDel.Visible = IsStdMode()          ' only HO adds / removes raw materials, in the standard
+            ' A5 (17-12-2026): the Material Dept sees only the raw materials HO selected; HO's tick boxes start from the previous selection
+            Dim rowCode As String = If(rv Is Nothing, "", Convert.ToString(rv("rawmat_code")).Trim())
+            If Vr2() AndAlso HidePackaging() AndAlso MatSelectedText() <> "" AndAlso Not IsMatSelected(rowCode) Then e.Row.Visible = False
+            ' Modified by MUKESH BHAGAT 17-Dec-2026: supplier / phone text (already HTML-encoded in LoadMatSupplierInfo); blank when no data
+            Dim lblSupPh As Label = TryCast(e.Row.FindControl("lblSupPhone"), Label)
+            Dim supTxt As String = ""
+            If lblSupPh IsNot Nothing AndAlso _matSup.TryGetValue(rowCode.ToUpperInvariant(), supTxt) Then lblSupPh.Text = supTxt
+            Dim chkSel As CheckBox = TryCast(e.Row.FindControl("chkMatSel"), CheckBox)
+            If chkSel IsNot Nothing Then chkSel.Checked = IsMatSelected(rowCode)
         ElseIf e.Row.RowType = DataControlRowType.Footer Then
             e.Row.TableSection = TableRowSection.TableFooter
             SetRatioFooterLabels(e.Row, gridRatioTotal, gridSkuPrice * (1 + LossPct() / 100D), gridSkuPrice)
@@ -924,18 +1065,26 @@ Partial Class Product_Formulation
     ''' <summary>Fills the grid of a NEW page (id = 0) with HO's standard formulation of the picked brand + product + shade.
     ''' Vendor: the lines arrive locked with an empty price. HO: the lines can be changed and saved as a new version of the standard.
     ''' Nothing is filled when the key is incomplete or HO has not defined the standard yet (the note says which).</summary>
-    Private Sub ReloadStandardRows()
+    Private Sub ReloadStandardRows(Optional copySource As String = Nothing)          ' 18-12-2026: copySource = vendor code ("" = main) whose formulation HO loads into the picked vendor
         If ParseInteger(hdnId.Value) > 0 Then Exit Sub
         Dim dt As DataTable = GetGridTable()
         dt.Rows.Clear()
         Dim std As Boolean = IsStdMode()
         Dim note As String = "", warn As Boolean = False
+        Dim vendorOwn As Boolean = False
+        If Vr2() AndAlso std Then MarkStdVendors()
         If Not StdKeyReady() Then
             note = If(std, "Pick Brand, Product and Shade to load the standard formulation, or to define it.", "Pick Brand, Product and Shade: the raw materials and percentages defined by HO are loaded here.")
         Else
-            Dim ds As DataSet = New OPC_VendorClass().GetStdFormulation(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade())
+            ' 17-12-2026 A1/A2: the vendor's own copy of the standard when it has one (HO: the vendor picked in the selector), else the main standard
+            Dim stdVendorCode As String = If(std, StdVendor(), CurrentVendor())
+            Dim fetchVendor As String = If(copySource IsNot Nothing AndAlso std AndAlso Vr2(), copySource, stdVendorCode)
+            Dim ds As DataSet = If(Vr2(), New OPC_VendorClass().GetStdFormulationVr2(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade(), fetchVendor),
+                                          New OPC_VendorClass().GetStdFormulation(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade()))
             If ds IsNot Nothing AndAlso ds.Tables.Count > 1 AndAlso ds.Tables(0).Rows.Count > 0 AndAlso ds.Tables(1).Rows.Count > 0 Then
                 Dim h As DataRow = ds.Tables(0).Rows(0)
+                vendorOwn = ds.Tables(0).Columns.Contains("is_vendor_specific") AndAlso Not IsDBNull(h("is_vendor_specific")) AndAlso Convert.ToBoolean(h("is_vendor_specific"))
+                If fetchVendor <> stdVendorCode Then vendorOwn = TargetHasOwnFormulation(stdVendorCode)          ' copy mode: "own" is about the picked vendor, not the source
                 For Each src As DataRow In ds.Tables(1).Rows
                     Dim dr As DataRow = dt.NewRow()
                     dr("brand_code") = ddlBrand.SelectedValue : dr("brand_name") = ddlBrand.SelectedItem.Text
@@ -951,15 +1100,27 @@ Partial Class Product_Formulation
                     dt.Rows.Add(dr)
                 Next
                 Dim v As String = "version " & Convert.ToString(h("ssf_version")) & ", saved by " & Convert.ToString(h("created_by")) & " on " & Convert.ToDateTime(h("created_on")).ToString("dd/MM/yyyy")
-                note = If(std, "Current standard formulation (" & v & "). Change the lines and save to create a new version.",
+                note = If(std, If(Vr2(), "Formulation loaded (" & v & "). Change the lines if needed, tick the vendors below and press Save - nothing is stored until then.", "Current standard formulation (" & v & "). Change the lines and save to create a new version."),
                                "Standard formulation set by HO (" & v & "). Raw materials and percentages are locked - enter your price for each raw material.")
+                If Vr2() AndAlso std AndAlso stdVendorCode <> "" Then
+                    note = If(vendorOwn, "This vendor has its own formulation (" & v & "). Change the lines (raw materials / percentages) and save to create a new version for this vendor only.",
+                                         If(StdCopyPending(), "Own formulation for this vendor is PREPARED, not saved yet. Change the raw materials / percentages and press 'Save vendor formulation' - nothing is stored until then.",
+                                            "This vendor follows the MAIN formulation (" & v & "). Press 'Copy main formulation for this vendor' to give it its own formulation with different raw materials / percentages."))
+                ElseIf Vr2() AndAlso vendorOwn Then
+                    note = "This vendor has its own formulation. " & note
+                End If
+                If Vr2() AndAlso std AndAlso stdVendorCode <> "" AndAlso fetchVendor <> stdVendorCode Then
+                    note = "LOADED, not saved yet: " & If(fetchVendor = "", "the main formulation", "the formulation of " & VendorText(fetchVendor)) & " (" & v & ") is shown for " & VendorText(stdVendorCode) &
+                           ". Change the raw materials / percentages if needed and press 'Save vendor formulation' - nothing is stored until then" & If(vendorOwn, "; it will replace this vendor's current formulation as a new version.", ".")
+                End If
             Else
                 warn = True
-                note = If(std, "No standard formulation exists yet for this brand / product / shade. Add the raw materials and their percentage (total 100 %).",
+                note = If(std, If(Vr2(), "No formulation exists yet for this brand / product / shade. Add the raw materials and their percentage (total 100 %), tick the vendors below and press Save - or load an existing formulation above.", "No standard formulation exists yet for this brand / product / shade. Add the raw materials and their percentage (total 100 %)."),
                                "HO has not defined the standard formulation for this brand / product / shade yet, so there is nothing to price. Please contact HO.")
             End If
         End If
         ViewState(GridTableKey) = dt
+        ViewState("StdVendorSpecific") = If(vendorOwn, "Y", Nothing)
         lblStdNote.Text = Server.HtmlEncode(note)
         pnlStdNote.CssClass = If(warn, "pf-mode-note pf-warn", "pf-mode-note")
         pnlStdNote.Visible = note <> ""
@@ -969,10 +1130,17 @@ Partial Class Product_Formulation
     ''' <summary>"" when the grid is exactly HO's standard (same raw materials and percentages), otherwise the reason. A vendor cannot submit a new formulation without it.</summary>
     Private Function StandardMismatch() As String
         If Not StdKeyReady() Then Return "Pick Brand, Product and Shade first."
-        Dim ds As DataSet = New OPC_VendorClass().GetStdFormulation(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade())
-        If ds Is Nothing OrElse ds.Tables.Count < 2 OrElse ds.Tables(1).Rows.Count = 0 Then Return "HO has not defined the standard formulation for this brand / product / shade yet."
+        ' 17-12-2026 A2: compared with the vendor's own copy when it has one (opc_sku_formulation_standard_for_vendor_vr1), else the main standard
+        Dim stdTable As DataTable
+        If Vr2() Then
+            stdTable = New OPC_VendorClass().GetStandardForVendor(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade(), CurrentVendor())
+        Else
+            Dim ds As DataSet = New OPC_VendorClass().GetStdFormulation(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade())
+            stdTable = If(ds Is Nothing OrElse ds.Tables.Count < 2, Nothing, ds.Tables(1))
+        End If
+        If stdTable Is Nothing OrElse stdTable.Rows.Count = 0 Then Return "HO has not defined the standard formulation for this brand / product / shade yet."
         Dim std As New Dictionary(Of String, Decimal)(StringComparer.OrdinalIgnoreCase)
-        For Each r As DataRow In ds.Tables(1).Rows
+        For Each r As DataRow In stdTable.Rows
             std(Convert.ToString(r("rawmat_code")).Trim()) = Math.Round(ParseDecimal(Convert.ToString(r("ratio_pct"))), 2)
         Next
         Dim grid As DataTable = GetGridTable()
@@ -1009,15 +1177,74 @@ Partial Class Product_Formulation
             If ok AndAlso Math.Round(total, 2) <> 100D Then AppendInlineValidation("Grid", "Total percentage should be equal 100%.") : ok = False
             If Not ok Then BindRawMatGrid() : Exit Sub
 
-            Dim result As OPC_VendorClass.SkuFormulationSaveResult = New OPC_VendorClass().SaveStdFormulation(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade(), lines, userInfo.userIDEntity)
+            ' 21-12-2026 MUKESH BHAGAT: one or many vendors - the vendor picked above plus every ticked vendor get these lines as their own formulation
+            Dim manyVendors As New List(Of String)
+            If Vr2() Then
+                If StdVendor() <> "" Then manyVendors.Add(StdVendor())
+                For Each tv As String In TickedStdVendors()
+                    If Not manyVendors.Contains(tv) Then manyVendors.Add(tv)
+                Next
+            End If
+            If Vr2() AndAlso manyVendors.Count = 0 Then
+                BindRawMatGrid()
+                RmActionPopup.ShowError(Me, "Tick at least one vendor for this formulation (or use Select all).") : Exit Sub
+            End If
+            If Vr2() Then
+                Dim summary As String = ""
+                Dim savedCount As Integer = 0
+                Dim allOk As Boolean = SaveStdForManyVendors(manyVendors, lines, summary, savedCount)
+                ViewState("StdCopyPending") = Nothing
+                If allOk AndAlso savedCount = 0 Then
+                    BindRawMatGrid()          ' nothing was stored: keep what HO typed
+                    RmActionPopup.ShowSuccess(Me, "Nothing to save - no change:<br/>" & summary)
+                ElseIf allOk Then
+                    For Each li As ListItem In cblStdVendors.Items
+                        li.Selected = False
+                    Next
+                    RmActionPopup.ShowSuccess(Me, "Formulation given to " & manyVendors.Count & " vendor(s):<br/>" & summary, "Product_Formulation.aspx")          ' after OK the page starts clean: a refresh can not send the save again
+                Else
+                    BindRawMatGrid()
+                    RmActionPopup.ShowError(Me, "Some vendors were not saved:<br/>" & summary)
+                End If
+                Exit Sub
+            End If
+
+            Dim vendorSave As Boolean = Vr2() AndAlso StdVendor() <> ""          ' A1/A2: this vendor's own copy
+            ' Modified by MUKESH BHAGAT 18-Dec-2026: the copy is created here, together with the save, and taken back if the save stores nothing
+            Dim createdNow As Boolean = False
+            If vendorSave AndAlso Convert.ToString(ViewState("StdVendorSpecific")) <> "Y" Then
+                If Not StdCopyPending() Then
+                    BindRawMatGrid()
+                    RmActionPopup.ShowError(Me, "Press 'Copy main formulation for this vendor' first.") : Exit Sub
+                End If
+                Dim cmsg As String = ""
+                If Not New OPC_VendorClass().CopyStdFormulationForVendor(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade(), StdVendor(), userInfo.userIDEntity, cmsg) Then
+                    BindRawMatGrid()
+                    RmActionPopup.ShowError(Me, Server.HtmlEncode(cmsg)) : Exit Sub
+                End If
+                createdNow = True
+            End If
+            Dim result As OPC_VendorClass.SkuFormulationSaveResult = If(vendorSave,
+                New OPC_VendorClass().SaveStdFormulationForVendor(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade(), StdVendor(), lines, userInfo.userIDEntity),
+                New OPC_VendorClass().SaveStdFormulation(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade(), lines, userInfo.userIDEntity))
+            If createdNow Then
+                If result.Status = 1 Then
+                    ViewState("StdCopyPending") = Nothing
+                Else
+                    Dim rmsg As String = ""          ' nothing was stored (no change / error): take the just-created copy back
+                    Dim removed As Boolean = New OPC_VendorClass().RemoveStdFormulationForVendor(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade(), StdVendor(), userInfo.userIDEntity, rmsg)
+                    If result.Status = 2 Then result.Message = "No change: the raw materials and percentages are the same as the main formulation, so no vendor formulation was created."
+                End If
+            End If
             Select Case result.Status
                 Case 1
-                    RmActionPopup.ShowSuccess(Me, "Standard formulation saved (version " & result.Version & "). Vendors will see these raw materials and percentages, locked, when they enter their prices.", "Product_Formulation.aspx")
+                    RmActionPopup.ShowSuccess(Me, If(vendorSave, "Vendor formulation saved (version " & result.Version & "). Only this vendor sees these raw materials and percentages, locked, when it enters its prices.",
+                                                   "Standard formulation saved (version " & result.Version & "). Vendors see these raw materials and percentages, locked, when they enter their prices."), "Product_Formulation.aspx")
                 Case 2
-                    RmActionPopup.ShowError(Me, result.Message)
+                    RmActionPopup.ShowError(Me, Server.HtmlEncode(result.Message))          ' Modified by MUKESH BHAGAT 17-Dec-2026: SP text may carry a posted value (depot code) - encoded
                     BindRawMatGrid()
                 Case Else
-                    RmActionPopup.ShowError(Me, If(result.Message = "", "Something went wrong. Try again.", result.Message))
+                    RmActionPopup.ShowError(Me, If(result.Message = "", "Something went wrong. Try again.", Server.HtmlEncode(result.Message)))
                     BindRawMatGrid()
             End Select
         Catch ex As Exception
@@ -1095,6 +1322,9 @@ Partial Class Product_Formulation
             End If
             Dim packError As String = ValidatePacks()
             If packError <> "" Then BindPacks() : RmActionPopup.ShowError(Me, packError) : Exit Sub
+            ' 17-12-2026 (depot freight): every selected depot needs a freight (0 or more) for every pack size
+            Dim depotError As String = ValidateDepotFreight()
+            If depotError <> "" Then BindPacks() : RmActionPopup.ShowError(Me, depotError) : Exit Sub
 
             ' 03-12-2026 MUKESH BHAGAT: only the raw material suppliers changed -> they are plain information, so they are updated on this version (no new version / no HO approval round)
             If ParseInteger(hdnId.Value) > 0 AndAlso Not IsHoUser() AndAlso ViewState("LoadedSnapshotNoSup") IsNot Nothing AndAlso Convert.ToString(ViewState("LoadedSnapshotNoSup")) <> "" _
@@ -1121,11 +1351,18 @@ Partial Class Product_Formulation
                 dtl.Rows.Add(srl, Convert.ToString(row("rawmat_code")).Trim(), ParseDecimal(Convert.ToString(row("ratio"))), ParseDecimal(Convert.ToString(row("rate"))), DBNull.Value)
             Next
 
-            Dim packs As DataTable = OPC_VendorClass.NewPackagingPackTable()
+            Dim useVr2 As Boolean = Vr2()
+            Dim packs As DataTable = If(useVr2, OPC_VendorClass.NewPackagingPackTableVr2(), OPC_VendorClass.NewPackagingPackTable())
             Dim lines As DataTable = OPC_VendorClass.NewPackagingLineTable()
-            For Each h As DataRow In PackHdr().Rows
+            For Each h As DataRow In PackRows()      ' Modified by MUKESH BHAGAT 18-Dec-2026: a ticked pack with no entry is skipped (not in the pack table, its lines or @depot_freight)
                 Dim key As Integer = Convert.ToInt32(h("pack_key"))
-                packs.Rows.Add(key, Convert.ToString(h("pack_size")).Trim(), ParseDecimal(Convert.ToString(h("processing_fee"))), ParseDecimal(Convert.ToString(h("labour_charge"))), ParseDecimal(Convert.ToString(h("margin_pct"))))
+                If useVr2 Then
+                    ' 17-12-2026: no margin; discount (Rs/kg, deducted) and freight cost (Rs/kg, added) per pack -> opc_sku_formulation_save_vr2
+                    ' depot freight addendum: the pack's own freight is always 0 now (freight is per depot x pack, sent in @depot_freight)
+                    packs.Rows.Add(key, Convert.ToString(h("pack_size")).Trim(), ParseDecimal(Convert.ToString(h("processing_fee"))), ParseDecimal(Convert.ToString(h("labour_charge"))), ParseDecimal(Convert.ToString(h("discount_amt"))), 0D)
+                Else
+                    packs.Rows.Add(key, Convert.ToString(h("pack_size")).Trim(), ParseDecimal(Convert.ToString(h("processing_fee"))), ParseDecimal(Convert.ToString(h("labour_charge"))), ParseDecimal(Convert.ToString(h("margin_pct"))))
+                End If
                 Dim lsrl As Integer = 0
                 For Each l As DataRow In PackDtl().Select("pack_key = " & key, "srl, line_key")
                     Dim name As String = Convert.ToString(l("cost_name")).Trim()
@@ -1146,23 +1383,34 @@ Partial Class Product_Formulation
             End If
 
             Dim obj As New OPC_VendorClass()
-            Dim result As OPC_VendorClass.SkuFormulationSaveResult =
-                obj.SaveSkuFormulation(ddlBrand.SelectedValue.Trim(), ddlvendor.SelectedValue.Trim(), hdnProductCode.Value.Trim(), txtRemarks.Text, dtl, packs, lines, userInfo.userIDEntity,
+            Dim wasRenego As Boolean = hoRevising AndAlso RenegoMode()          ' HO sends its renegotiated price: the vendor must accept it inside VMS
+            Dim result As OPC_VendorClass.SkuFormulationSaveResult
+            If useVr2 AndAlso DepotShown() Then
+                ' 17-12-2026: save_vr3 = save_vr2 + the depot x pack freight (submit, revise rate & send to vendor, counter-proposal and use-suggested all end here)
+                result = obj.SaveSkuFormulationVr3(ddlBrand.SelectedValue.Trim(), ddlvendor.SelectedValue.Trim(), hdnProductCode.Value.Trim(), txtRemarks.Text, dtl, packs, lines, userInfo.userIDEntity,
+                                                   BuildDepotFreightTable(), If(hoRevising, "HO", "VENDOR"), If(hoRevising, txtHoRemarks.Text, ""), LossPct(), "")
+            ElseIf useVr2 Then
+                result = obj.SaveSkuFormulationVr2(ddlBrand.SelectedValue.Trim(), ddlvendor.SelectedValue.Trim(), hdnProductCode.Value.Trim(), txtRemarks.Text, dtl, packs, lines, userInfo.userIDEntity,
+                                                   If(hoRevising, "HO", "VENDOR"), If(hoRevising, txtHoRemarks.Text, ""), LossPct(), "")
+            Else
+                result = obj.SaveSkuFormulation(ddlBrand.SelectedValue.Trim(), ddlvendor.SelectedValue.Trim(), hdnProductCode.Value.Trim(), txtRemarks.Text, dtl, packs, lines, userInfo.userIDEntity,
                                        If(hoRevising, "HO", "VENDOR"), If(hoRevising, txtHoRemarks.Text, ""), LossPct(), "", FreightRate(), DiscountRate())
+            End If
 
             Select Case result.Status
                 Case 1
                     ClearInlineValidation()
                     obj.SetFormulationShade(result.HeaderId, ddlShade.SelectedValue)
                     obj.SetFormulationLineSuppliers(result.HeaderId, LineSupplierTable())
+                    DropEmptyPacks()      ' Modified by MUKESH BHAGAT 18-Dec-2026: skipped packs (no entry) leave the page, tick included - before the mail is built
                     ViewState("ReviseMode") = Nothing
-                    Dim mailNote As String = SendNegotiationMail(result.HeaderId, result.Cycle, result.Revision, hoRevising, If(hoRevising, txtHoRemarks.Text, ""))
+                    Dim mailNote As String = SendNegotiationMail(result.HeaderId, result.Cycle, result.Revision, hoRevising, If(hoRevising, txtHoRemarks.Text, ""), wasRenego)
                     RmActionPopup.ShowSuccess(Me, "Submitted as cycle " & result.Cycle & " / revision " & result.Revision &
-                                              If(mailNote = "", If(hoRevising, " and sent to the vendor for acceptance.", " and sent to HO for approval."), ". " & mailNote), "Product_Formulation.aspx?id=" & result.HeaderId)
+                                              If(mailNote = "", If(hoRevising, If(wasRenego, " and sent to the vendor - the vendor must accept the revised price in VMS.", " and sent to the vendor for acceptance."), " and sent to HO for approval."), ". " & mailNote), "Product_Formulation.aspx?id=" & result.HeaderId)
                 Case 2
-                    RmActionPopup.ShowError(Me, result.Message)
+                    RmActionPopup.ShowError(Me, Server.HtmlEncode(result.Message))          ' Modified by MUKESH BHAGAT 17-Dec-2026: SP text may carry a posted value (depot code) - encoded
                 Case Else
-                    RmActionPopup.ShowError(Me, If(result.Message = "", "Something went wrong. Try again.", result.Message))
+                    RmActionPopup.ShowError(Me, If(result.Message = "", "Something went wrong. Try again.", Server.HtmlEncode(result.Message)))
             End Select
             BindPacks()
         Catch ex As Exception
@@ -1174,7 +1422,7 @@ Partial Class Product_Formulation
     ''' <summary>Loads one version (sf_id) through [opc_sku_formulation_get] into both sections and freezes the snapshot.</summary>
     Private Sub Binddata(ByVal sfId As Integer)
         Dim obj As New OPC_VendorClass()
-        Dim ds As DataSet = obj.GetSkuFormulation(sfId)
+        Dim ds As DataSet = GetFormulationDs(sfId)          ' 17-12-2026: get_vr2 (discount / freight per pack, renegotiation columns) unless the switch is N
         If ds Is Nothing OrElse ds.Tables.Count = 0 OrElse ds.Tables(0).Rows.Count = 0 Then
             BindRawMatGrid() : BindPacks()
             valGrid.Text = "Formulation not found."
@@ -1216,6 +1464,29 @@ Partial Class Product_Formulation
         Dim isLatest As Boolean = Convert.ToString(h("sf_is_current")) = "Y"
         Dim activeId As Integer = If(h.Table.Columns.Contains("active_sf_id"), ParseInteger(Convert.ToString(h("active_sf_id"))), 0)
         Dim latestId As Integer = If(h.Table.Columns.Contains("latest_sf_id"), ParseInteger(Convert.ToString(h("latest_sf_id"))), 0)
+        ' 17-12-2026 A4: price renegotiation by HO MAIN (opened on the approved release, carried by its revision)
+        ViewState("RenegoMode") = Nothing : ViewState("RenegoInfo") = Nothing : ViewState("ActiveSfId") = If(activeId > 0, CObj(activeId), Nothing) : ViewState("SfIsActive") = If(h.Table.Columns.Contains("sf_is_active"), Convert.ToString(h("sf_is_active")).Trim(), "")
+        If Vr2() AndAlso h.Table.Columns.Contains("sf_renego_yn") AndAlso Convert.ToString(h("sf_renego_yn")).Trim() = "Y" Then
+            ViewState("RenegoMode") = "Y"
+            Dim rb As String = If(IsDBNull(h("sf_renego_by")), "", Convert.ToString(h("sf_renego_by")).Trim())
+            Dim ro As String = If(IsDBNull(h("sf_renego_on")), "", Convert.ToDateTime(h("sf_renego_on")).ToString("dd/MM/yyyy HH:mm"))
+            Dim re As String = If(IsDBNull(h("sf_effective_from")), "on acceptance by the vendor", Convert.ToDateTime(h("sf_effective_from")).ToString("dd/MM/yyyy"))
+            Dim rr As String = If(IsDBNull(h("sf_renego_remarks")), "", Convert.ToString(h("sf_renego_remarks")).Trim())
+            ViewState("RenegoInfo") = "opened by " & rb & " on " & ro & ". Reason: " & rr & ". The revised price is effective from " & re & "."
+        End If
+        ' 17-12-2026 A5: the raw materials HO selected for the Material Dept (the Material Dept sees only these; HO's tick boxes start from them)
+        ViewState("MatSelectMode") = If(Vr2() AndAlso IsHoUser() AndAlso isLatest AndAlso (status = "PENDING" OrElse status = "PENDING_MATERIAL"), "Y", Nothing)
+        ViewState("MatSel") = Nothing
+        If Vr2() AndAlso CanSeeInternal() AndAlso (status = "PENDING_MATERIAL" OrElse status = "PENDING_HO") Then
+            Try
+                Dim msb As New StringBuilder("|")
+                For Each mr As DataRow In obj.GetFormulationMaterialItems(sfId).Rows
+                    msb.Append(Convert.ToString(mr("rawmat_code")).Trim().ToUpperInvariant()).Append("|")
+                Next
+                If msb.Length > 1 Then ViewState("MatSel") = msb.ToString()
+            Catch
+            End Try
+        End If
         If releaseNo > 0 Then
             ' 04-11-2026: release dates decide what is in force - SCHEDULED = approved, starts on its effective date; an approved release with an end date is replaced on that date
             Dim validFromTxt As String = If(IsDBNull(h("sf_valid_from")), "", Convert.ToDateTime(h("sf_valid_from")).ToString("dd/MM/yyyy"))
@@ -1272,16 +1543,22 @@ Partial Class Product_Formulation
         Dim hdr As DataTable = PackHdr()
         Dim dtl As DataTable = PackDtl()
         Dim keyByPchId As New Dictionary(Of Integer, Integer)()
+        Dim legacyFrt As New Hashtable()
         If ds.Tables.Count > 2 Then
             For Each r As DataRow In ds.Tables(2).Rows
                 Dim key As Integer = NextKey(hdr, "pack_key")
                 hdr.Rows.Add(key, ParseInteger(Convert.ToString(r("pch_id"))), Convert.ToString(r("pch_pack_size")).Trim(),
                              ParseDecimal(Convert.ToString(r("pch_processing_fee"))).ToString("0.00", CultureInfo.InvariantCulture),
                              ParseDecimal(Convert.ToString(r("pch_labour_charge"))).ToString("0.00", CultureInfo.InvariantCulture),
-                             ParseDecimal(Convert.ToString(r("pch_margin_pct"))).ToString("0.00", CultureInfo.InvariantCulture), "", "")
+                             ParseDecimal(Convert.ToString(r("pch_margin_pct"))).ToString("0.00", CultureInfo.InvariantCulture), "", "",
+                             If(r.Table.Columns.Contains("pch_discount_amt"), ParseDecimal(Convert.ToString(r("pch_discount_amt"))).ToString("0.00", CultureInfo.InvariantCulture), "0.00"),
+                             "0.00")      ' 17-12-2026 depot freight addendum: no per-pack freight any more (was: pch_freight_amt) - freight is per depot x pack, see LoadDepotSaved
                 keyByPchId(ParseInteger(Convert.ToString(r("pch_id")))) = key
+                ' Modified by MUKESH BHAGAT 17-Dec-2026: a legacy pack freight (> 0) is not carried on (stored as 0 on the next save) - remembered for the note on the pack
+                If r.Table.Columns.Contains("pch_freight_amt") AndAlso ParseDecimal(Convert.ToString(r("pch_freight_amt"))) > 0D Then legacyFrt(Convert.ToString(r("pch_pack_size")).Trim().ToLowerInvariant()) = ParseDecimal(Convert.ToString(r("pch_freight_amt"))).ToString("0.00##", CultureInfo.InvariantCulture)
             Next
         End If
+        ViewState("LegacyFrt") = legacyFrt
         If ds.Tables.Count > 3 Then
             For Each r As DataRow In ds.Tables(3).Rows
                 Dim pchId As Integer = ParseInteger(Convert.ToString(r("pcd_hdr_id")))
@@ -1304,6 +1581,7 @@ Partial Class Product_Formulation
         txtComFreight.Text = ParseDecimal(Convert.ToString(If(h.Table.Columns.Contains("sf_freight_rate"), h("sf_freight_rate"), 0))).ToString("0.00", CultureInfo.InvariantCulture)
         ' txtComDiscount.Text = ParseDecimal(Convert.ToString(If(h.Table.Columns.Contains("sf_discount_rate"), h("sf_discount_rate"), 0))).ToString("0.00", CultureInfo.InvariantCulture)
         BindPacks()
+        LoadDepotSaved(sfId)      ' 17-12-2026: depots + freight per depot x pack of this version (opc_sku_formulation_depot_freight_get_vr1)
 
         ' after both sections are bound: banner, HO panel, and who may edit this row
         ApplyApprovalState(status, hoRemarks, releaseNo, isLatest, sfId, activeId, latestId)
@@ -1320,9 +1598,12 @@ Partial Class Product_Formulation
               .Append(ParseDecimal(Convert.ToString(r("rate"))).ToString("0.00", CultureInfo.InvariantCulture)).Append("|").Append(If(withSupplier, Convert.ToString(r("supplier_code")).Trim(), "")).Append(";")
         Next
         sb.Append("L").Append(LossPct().ToString("0.00", CultureInfo.InvariantCulture)).Append("S").Append(ddlSupplier.SelectedValue).Append("F").Append(FreightRate().ToString("0.00", CultureInfo.InvariantCulture)).Append("D").Append(DiscountRate().ToString("0.00", CultureInfo.InvariantCulture)).Append("#")
-        For Each h As DataRow In PackHdr().Select("", "pack_key")
+        For Each h As DataRow In PackRows()      ' Modified by MUKESH BHAGAT 18-Dec-2026: packs with no entry are not in the snapshot (same rule as pfPackEntered in the page script)
             sb.Append(Convert.ToString(h("pack_size")).Trim()).Append("|").Append(ParseDecimal(Convert.ToString(h("processing_fee"))).ToString("0.00", CultureInfo.InvariantCulture)).Append("|") _
-              .Append(ParseDecimal(Convert.ToString(h("labour_charge"))).ToString("0.00", CultureInfo.InvariantCulture)).Append("|").Append(ParseDecimal(Convert.ToString(h("margin_pct"))).ToString("0.00", CultureInfo.InvariantCulture)).Append("{")
+              .Append(ParseDecimal(Convert.ToString(h("labour_charge"))).ToString("0.00", CultureInfo.InvariantCulture)).Append("|").Append(If(Vr2(), "0.00", ParseDecimal(Convert.ToString(h("margin_pct"))).ToString("0.00", CultureInfo.InvariantCulture)))
+            ' 17-12-2026: margin is not used with FORMULATION_VR2 (always 0.00 here, same as the page script); discount and freight are part of the snapshot
+            If Vr2() Then sb.Append("|").Append(ParseDecimal(Convert.ToString(h("discount_amt"))).ToString("0.00", CultureInfo.InvariantCulture)).Append("|").Append(ParseDecimal(Convert.ToString(h("freight_amt"))).ToString("0.00", CultureInfo.InvariantCulture))
+            sb.Append("{")
             For Each l As DataRow In PackDtl().Select("pack_key = " & Convert.ToInt32(h("pack_key")), "srl, line_key")
                 Dim name As String = Convert.ToString(l("cost_name")).Trim()
                 Dim amt As String = Convert.ToString(l("amount")).Trim()
@@ -1331,6 +1612,7 @@ Partial Class Product_Formulation
             Next
             sb.Append("};")
         Next
+        sb.Append(DepotSnapshot())      ' 17-12-2026: depot x pack freight (same text as pfDepotSnapshot() in the page script; "" when the section is not on the page)
         Return sb.ToString()
     End Function
 
@@ -1386,7 +1668,7 @@ Partial Class Product_Formulation
 
     ''' <summary>Fills site_cost / mat_price of the grid lines from opc_sku_formulation_review and keeps the Material Dept note for the banner.</summary>
     Private Sub LoadMaterialReview(ByVal sfId As Integer, ByVal grid As DataTable)
-        Dim ds As DataSet = New OPC_VendorClass().GetMaterialReview(sfId)
+        Dim ds As DataSet = If(Vr2(), New OPC_VendorClass().GetMaterialReviewVr2(sfId), New OPC_VendorClass().GetMaterialReview(sfId))
         If ds Is Nothing OrElse ds.Tables.Count < 2 Then Exit Sub
         If ds.Tables(0).Rows.Count > 0 Then
             Dim h As DataRow = ds.Tables(0).Rows(0)
@@ -1507,7 +1789,7 @@ Partial Class Product_Formulation
 
     ''' <summary>Material Dept packaging suggestions of this version (result sets 3 and 4 of opc_sku_formulation_review_get) into the pack tables.</summary>
     Private Sub LoadMaterialPackReview(ByVal sfId As Integer, ByVal hdr As DataTable, ByVal dtl As DataTable)
-        Dim ds As DataSet = New OPC_VendorClass().GetMaterialReview(sfId)
+        Dim ds As DataSet = If(Vr2(), New OPC_VendorClass().GetMaterialReviewVr2(sfId), New OPC_VendorClass().GetMaterialReview(sfId))
         If ds Is Nothing OrElse ds.Tables.Count < 4 Then Exit Sub
         For Each r As DataRow In ds.Tables(2).Rows
             For Each h As DataRow In hdr.Select("pch_id = " & ParseInteger(Convert.ToString(r("pch_id"))))
@@ -1576,7 +1858,23 @@ Partial Class Product_Formulation
             RmActionPopup.ShowError(Me, "Please select the Material Dept person.") : Exit Sub
         End If
         Dim msg As String = "", toMail As String = "", toName As String = ""
-        Dim ok As Boolean = New OPC_VendorClass().ForwardSkuFormulationTo(sfId, userInfo.userIDEntity, ddlMaterialPerson.SelectedValue, msg, toMail, toName)
+        Dim ok As Boolean
+        If Vr2() Then
+            ' 17-12-2026 A5: HO ticks the raw materials whose prices the Material Dept must review (at least one)
+            Dim items As DataTable = OPC_VendorClass.NewMaterialItemTable()
+            For Each gr As GridViewRow In gvVendorRawMat.Rows
+                Dim chk As CheckBox = TryCast(gr.FindControl("chkMatSel"), CheckBox)
+                Dim hc As HiddenField = TryCast(gr.FindControl("hdnRawMatCode"), HiddenField)
+                If chk IsNot Nothing AndAlso hc IsNot Nothing AndAlso chk.Checked AndAlso hc.Value.Trim() <> "" Then items.Rows.Add(hc.Value.Trim())
+            Next
+            If items.Rows.Count = 0 Then
+                CapturePackInputs() : BindPacks()
+                RmActionPopup.ShowError(Me, "Tick at least one raw material in the grid (column 'Review by Material Dept') for the Material Dept to review.") : Exit Sub
+            End If
+            ok = New OPC_VendorClass().ForwardSkuFormulationToVr2(sfId, userInfo.userIDEntity, ddlMaterialPerson.SelectedValue, items, msg, toMail, toName)
+        Else
+            ok = New OPC_VendorClass().ForwardSkuFormulationTo(sfId, userInfo.userIDEntity, ddlMaterialPerson.SelectedValue, msg, toMail, toName)
+        End If
         If ok Then
             Dim note As String = SendMaterialStepMail(sfId, True, toMail, ddlMaterialPerson.SelectedValue)
             RmActionPopup.ShowSuccess(Me, msg & If(note = "", " " & toName & " has been mailed.", " " & note), "Product_Formulation.aspx?id=" & sfId)
@@ -1594,6 +1892,8 @@ Partial Class Product_Formulation
         CapturePackInputs()
         Dim review As DataTable = OPC_VendorClass.NewMaterialReviewTable()
         For Each r As DataRow In GetGridTable().Rows
+            ' 17-12-2026 A5: only the raw materials HO selected are answered (the procedure refuses any other)
+            If Vr2() AndAlso MatSelectedText() <> "" AndAlso Not IsMatSelected(Convert.ToString(r("rawmat_code"))) Then Continue For
             Dim site As Decimal = ParseDecimal(Convert.ToString(r("site_cost"))), sug As Decimal = ParseDecimal(Convert.ToString(r("mat_price")))
             review.Rows.Add(Convert.ToString(r("rawmat_code")).Trim(), If(site > 0D, CObj(site), DBNull.Value), If(sug > 0D, CObj(sug), DBNull.Value))
         Next
@@ -1616,7 +1916,12 @@ Partial Class Product_Formulation
             pnlMaterial.Visible = True : RmActionPopup.ShowError(Me, "Enter at least one suggested value, or remarks.")
             Exit Sub
         End If
-        Dim ok As Boolean = New OPC_VendorClass().SaveMaterialReview(sfId, review, txtMaterialRemarks.Text, userInfo.userIDEntity, msg, packsReview, linesReview)
+        Dim ok As Boolean
+        If Vr2() Then
+            ok = New OPC_VendorClass().SaveMaterialReviewVr2(sfId, review, txtMaterialRemarks.Text, userInfo.userIDEntity, msg)      ' raw materials only, no packaging
+        Else
+            ok = New OPC_VendorClass().SaveMaterialReview(sfId, review, txtMaterialRemarks.Text, userInfo.userIDEntity, msg, packsReview, linesReview)
+        End If
         If ok Then
             Dim note As String = SendMaterialStepMail(sfId, False)
             RmActionPopup.ShowSuccess(Me, msg & If(note = "", " HO has been mailed.", " " & note), "Product_Formulation.aspx?id=" & sfId)
@@ -1663,7 +1968,26 @@ Partial Class Product_Formulation
             sb.Append("<tr><td " & td & "><b>Status</b></td><td " & td & ">" & Server.HtmlEncode(lblVersionInfo.Text) & "</td></tr>")
             If Not toMaterial AndAlso txtMaterialRemarks.Text.Trim() <> "" Then sb.Append("<tr><td " & td & "><b>Material Dept remarks</b></td><td " & td & ">" & Server.HtmlEncode(txtMaterialRemarks.Text.Trim()) & "</td></tr>")
             sb.Append("<tr><td " & td & "><b>By</b></td><td " & td & ">" & Server.HtmlEncode(userInfo.userIDEntity) & " on " & DateTime.Now.ToString("dd/MM/yyyy HH:mm") & "</td></tr>")
-            sb.Append("</table><br/><p><a href='" & link & "'>" & If(toMaterial, "Open the rate comparison (no login)", "Open the formulation in VMS") & "</a></p>")
+            sb.Append("</table><br/>")
+            ' 17-12-2026 A5: the raw materials HO selected for review - code, name, current rate - and the supplier to call (name + phone)
+            If toMaterial AndAlso Vr2() Then
+                Dim items As DataTable = New OPC_VendorClass().GetFormulationMaterialItems(sfId)
+                If items.Rows.Count > 0 Then
+                    sb.Append("<p><b>Raw materials to review (" & items.Rows.Count & ")</b></p>")
+                    sb.Append("<table style='border-collapse:collapse;font-family:Segoe UI,Arial;font-size:13px;'>")
+                    sb.Append("<tr style='background:#375973;color:#fff;'><th " & td & ">Code</th><th " & td & ">Raw material</th><th " & td & ">Current rate (&#8377; per kg)</th><th " & td & ">Last approved rate</th><th " & td & ">Supplier</th><th " & td & ">Supplier phone</th></tr>")
+                    For Each ir As DataRow In items.Rows
+                        Dim cur As String = If(IsDBNull(ir("vendor_rate")), "-", Convert.ToDecimal(ir("vendor_rate")).ToString("0.00", CultureInfo.InvariantCulture))
+                        Dim lastA As String = If(IsDBNull(ir("last_approved_rate")), "-", Convert.ToDecimal(ir("last_approved_rate")).ToString("0.00", CultureInfo.InvariantCulture))
+                        Dim contact As String = Convert.ToString(ir("supplier_contact_person")).Trim()
+                        Dim phone As String = Convert.ToString(ir("supplier_mobile")).Trim()
+                        sb.Append("<tr><td " & td & ">" & Server.HtmlEncode(Convert.ToString(ir("rawmat_code")).Trim()) & "</td><td " & td & ">" & Server.HtmlEncode(Convert.ToString(ir("rawmat_name")).Trim()) & "</td><td " & td & " align='right'>" & cur & "</td><td " & td & " align='right'>" & lastA &
+                                  "</td><td " & td & ">" & Server.HtmlEncode(Convert.ToString(ir("supplier_name")).Trim()) & "</td><td " & td & ">" & If(phone = "", "-", Server.HtmlEncode(phone)) & If(contact <> "", " (" & Server.HtmlEncode(contact) & ")", "") & "</td></tr>")
+                    Next
+                    sb.Append("</table><p style='font-size:12px;color:#555;'>Packaging prices are not part of this review. Contact the supplier on the phone number above if you need to check a rate.</p><br/>")
+                End If
+            End If
+            sb.Append("<p><a href='" & link & "'>" & If(toMaterial, "Open the rate comparison (no login)", "Open the formulation in VMS") & "</a></p>")
             sb.Append("<h4 style='color:darkred;'>**This is an auto-generated mail. Please do not reply to this mail**</h4>")
 
             Dim mailEntity As New MailEntity()
@@ -1764,6 +2088,10 @@ Partial Class Product_Formulation
         pnlApproval.Visible = IsHoUser() AndAlso (status = "PENDING" OrElse status = "PENDING_HO") AndAlso isLatest
         ' 07-12-2026 MUKESH BHAGAT: HO changes the rates straight away - no separate "Revise rate" step. The submit button only sends the changed rates to the vendor.
         If pnlApproval.Visible Then ViewState("ReviseMode") = "Y" : reviseMode = True
+        ' 17-12-2026 A4: HO MAIN's renegotiation is open on this approved release: HO edits the prices and sends them (remarks box, no approve / reject)
+        Dim renegoOpenHere As Boolean = RenegoMode() AndAlso IsHoUser() AndAlso status = "APPROVED" AndAlso releaseNo > 0 AndAlso isLatest AndAlso HasRenegoAccess()
+        If renegoOpenHere Then pnlApproval.Visible = True : ViewState("ReviseMode") = "Y" : reviseMode = True
+        ShowRenegoState(status, releaseNo, isLatest, sfId, renegoOpenHere)
         btnForward.Visible = IsHoUser() AndAlso isLatest AndAlso (status = "PENDING" OrElse status = "PENDING_MATERIAL")      ' 04-12-2026: also while it is with Material Dept - re-send / change the person
         btnForward.Text = If(status = "PENDING_MATERIAL", "Re-send to Material Dept", "Send to Material Dept")
         lblMatPickTitle.Text = btnForward.Text
@@ -1772,15 +2100,19 @@ Partial Class Product_Formulation
         pnlMaterial.Visible = inMaterialReview
         ShowMaterialInfo(status)
         btnRevise.Visible = False      ' no longer needed: the fields are open, btnSubmit sends the revised rate
-        btnApprove.Visible = pnlApproval.Visible
+        btnApprove.Visible = pnlApproval.Visible AndAlso Not renegoOpenHere
         divEffective.Visible = btnApprove.Visible AndAlso IsHoUser()          ' 04-11-2026: HO gives the effective date when approving; 04-12-2026: also for the first approval (today is pre-filled)
         If divEffective.Visible Then
             txtEffectiveFrom.Attributes("min") = Date.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             If Not RevisionVersion() AndAlso Not IsPostBack AndAlso txtEffectiveFrom.Text.Trim() = "" Then txtEffectiveFrom.Text = Date.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
         End If
-        btnReject.Visible = pnlApproval.Visible
-        lblReviseNote.Text = If(reviseMode, "To revise: change the prices / packaging amounts / processing fee / margin, write the reason in the remarks, then press 'Revise rate & send to vendor'. 'Approve' accepts the vendor's rates unchanged.", "")
+        btnReject.Visible = pnlApproval.Visible AndAlso Not renegoOpenHere
+        lblReviseNote.Text = If(reviseMode, "To revise: change the prices / packaging amounts / processing fee / " & If(Vr2(), "discount / freight", "margin") & ", write the reason in the remarks, then press 'Revise rate & send to vendor'. 'Approve' accepts the vendor's rates unchanged.", "")
+        If renegoOpenHere Then lblReviseNote.Text = "Price renegotiation: change the raw material rates / packaging amounts / processing fee / discount / freight, write the negotiated price in the remarks, then press 'Revise rate & send to vendor'. The vendor must accept the revised price inside VMS."
         pnlVendorAccept.Visible = status = "PENDING_VENDOR" AndAlso isLatest AndAlso Not hoOnly
+        lblVendorAcceptNote.Text = If(RenegoMode(), "<b>HO MAIN has renegotiated the price.</b> Acceptance is mandatory: press 'Accept revised rate' to accept it inside VMS" & If(Convert.ToString(ViewState("RenegoInfo")) <> "", " (" & Server.HtmlEncode(Convert.ToString(ViewState("RenegoInfo"))) & ")", "") & ", or change the rates above and submit a counter-proposal to HO.", "")
+        lblVendorAcceptNote.Visible = lblVendorAcceptNote.Text <> ""
+        lblVendorAcceptDefault.Visible = Not lblVendorAcceptNote.Visible
         btnAccept.Visible = pnlVendorAccept.Visible              ' 03-12-2026: the buttons now live in the bottom footer bar, outside these panels
         btnMaterialSend.Visible = pnlMaterial.Visible
         valHoRemarks.Text = ""
@@ -1800,6 +2132,7 @@ Partial Class Product_Formulation
             ' editable straight away - no "Propose change" step; submit starts a new negotiation cycle.
             editable = isLatest AndAlso Not hoOnly AndAlso RevMode()
             btnSubmit.Text = "Submit change for HO approval"
+            If renegoOpenHere Then editable = True : btnSubmit.Text = "Revise rate & send to vendor"      ' A4: HO edits the renegotiated prices
         ElseIf status = "PENDING" Then
             ' vendor may still replace their own proposal; HO edits only after "Revise rate"
             editable = isLatest AndAlso (reviseMode OrElse Not hoOnly)
@@ -1836,12 +2169,13 @@ Partial Class Product_Formulation
     ''' <summary>07-12-2026 MUKESH BHAGAT: what is in a pack belongs to the vendor. While HO revises (and in a rate revision) pack sizes and
     ''' cost lines cannot be added or removed - HO changes only prices, amounts, processing fee and margin %.</summary>
     Private Function PackStructureLocked() As Boolean
-        Return RevMode() OrElse (Convert.ToString(ViewState("ReviseMode")) = "Y" AndAlso IsHoUser())
+        Return RevMode() OrElse RenegoMode() OrElse (Convert.ToString(ViewState("ReviseMode")) = "Y" AndAlso IsHoUser())          ' 17-12-2026: a price renegotiation changes prices only
     End Function
 
     Private Sub SetEditable(ByVal editable As Boolean)
         ' 04-11-2026 RATE REVISION: when HO opened some rates, only those can change; supplier, loss %, common charges, packs and lines are locked
         Dim rev As Boolean = RevMode()
+        ViewState("DepotEdit") = If(editable AndAlso Not rev, "Y", "N")      ' 17-12-2026: the depot x pack freight grid is editable exactly where the packaging inputs are
         btnSubmit.Visible = editable AndAlso GetGridTable().Rows.Count > 0
         btnAdd.Visible = editable
         Dim packOpen As Boolean = editable AndAlso Not PackStructureLocked()      ' may packs / cost lines be added or removed?
@@ -1883,9 +2217,10 @@ Partial Class Product_Formulation
                 Dim c As Control = item.FindControl(id)
                 If c IsNot Nothing Then c.Visible = packOpen
             Next
-            For Each id As String In New String() {"txtPackProc", "txtPackMargin"}
+            For Each id As String In New String() {"txtPackProc", "txtPackMargin", "txtPackDisc", "txtPackFreight"}
                 Dim tp As TextBox = TryCast(item.FindControl(id), TextBox)
-                If tp IsNot Nothing Then tp.ReadOnly = Not editable
+                ' Modified by MUKESH BHAGAT 17-Dec-2026: discount / freight are not opened by a rate revision (save_vr2 / vr3 refuse a change) - read only there, same as the depot freight grid
+                If tp IsNot Nothing Then tp.ReadOnly = Not editable OrElse (rev AndAlso (id = "txtPackDisc" OrElse id = "txtPackFreight"))
             Next
             For Each id As String In New String() {"txtMdPackProc", "txtMdPackMargin"}
                 Dim tm As TextBox = TryCast(item.FindControl(id), TextBox)
@@ -1980,7 +2315,9 @@ Partial Class Product_Formulation
         End If
         Dim obj As New OPC_VendorClass()
         Dim okMessage As String = ""
-        Dim err As String = obj.ApproveSkuFormulation(sfId, action, If(role = "HO", txtHoRemarks.Text, txtRemarks.Text), userInfo.userIDEntity, role, effective, okMessage)
+        ' 17-12-2026 A4: approve_vr2 - a vendor accepting HO's renegotiated price goes straight to APPROVED (release max+1 on the effective date)
+        Dim err As String = If(Vr2(), obj.ApproveSkuFormulationVr2(sfId, action, If(role = "HO", txtHoRemarks.Text, txtRemarks.Text), userInfo.userIDEntity, role, effective, okMessage),
+                                      obj.ApproveSkuFormulation(sfId, action, If(role = "HO", txtHoRemarks.Text, txtRemarks.Text), userInfo.userIDEntity, role, effective, okMessage))
         If err <> "" Then
             CapturePackInputs() : BindPacks()
             If role = "HO" Then pnlApproval.Visible = True
@@ -1988,7 +2325,7 @@ Partial Class Product_Formulation
             Exit Sub
         End If
         Dim msg As String
-        If (RevisionVersion() OrElse effective.HasValue) AndAlso okMessage <> "" Then
+        If (RevisionVersion() OrElse effective.HasValue OrElse RenegoMode()) AndAlso okMessage <> "" Then
             msg = okMessage                       ' rate revision: the procedure says what happened (effective date / back to HO)
         ElseIf role = "VENDOR" Then
             msg = "Revised rate accepted - the formulation is approved and now in force."
@@ -2046,7 +2383,9 @@ Partial Class Product_Formulation
             sb.Append("<tr><td " & td & "><b>SKU</b></td><td " & td & ">" & Server.HtmlEncode(product) & "</td></tr>")
             sb.Append("<tr><td " & td & "><b>By</b></td><td " & td & ">" & Server.HtmlEncode(userInfo.userIDEntity) & " on " & DateTime.Now.ToString("dd/MM/yyyy HH:mm") & "</td></tr>")
             If Not String.IsNullOrWhiteSpace(remarks) Then sb.Append("<tr><td " & td & "><b>Remarks</b></td><td " & td & ">" & Server.HtmlEncode(remarks.Trim()) & "</td></tr>")
-            sb.Append("</table><p><a href='" & FormulationLink(sfId) & "'>Open the formulation</a></p>")
+            sb.Append("</table>")
+            sb.Append(DepotFreightMailHtml(sfId))      ' 17-12-2026: location-wise freight (depot x pack) with the delivered prices, as saved
+            sb.Append("<p><a href='" & FormulationLink(sfId) & "'>Open the formulation</a></p>")
             sb.Append("<h4 style='color:darkred;'>**This is an auto-generated mail. Please do not reply to this mail**</h4>")
 
             Dim mailEntity As New MailEntity()
@@ -2062,14 +2401,16 @@ Partial Class Product_Formulation
             If mailobj.sendMail(mailEntity) = 0 Then Return who & " mail NOT sent - mail service rejected it (to: " & toAddress & ")"
             Return ""
         Catch ex As Exception
-            Return who & " mail NOT sent - " & ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, do not show its text in the popup.
+            ErrorLog.Write(ex, "Product_Formulation.SendDecisionMail")
+            Return who & " mail NOT sent - the mail could not be sent (error logged)."
         End Try
     End Function
 
     ''' <summary>Mail to HO after a version is saved: header, raw materials with ratio/price, packs and a link.
     ''' Recipients come from SP [opc_sku_formulation_ho_email] (TOAddr/CCAddr/BCCAddr), the same way as Indent_HO_Email.</summary>
     ''' <returns>"" when the mail API accepted the mail, otherwise a short reason shown in the save popup (the save itself is never undone).</returns>
-    Private Function SendNegotiationMail(ByVal sfId As Integer, ByVal cycle As Integer, ByVal revision As Integer, ByVal toVendor As Boolean, ByVal hoRemarks As String) As String
+    Private Function SendNegotiationMail(ByVal sfId As Integer, ByVal cycle As Integer, ByVal revision As Integer, ByVal toVendor As Boolean, ByVal hoRemarks As String, Optional ByVal renego As Boolean = False) As String
         Dim who As String = If(toVendor, "Vendor", "HO")
         Dim toAddress As String = "", ccAddress As String = "", bccAddress As String = ""
         Try
@@ -2080,7 +2421,9 @@ Partial Class Product_Formulation
                 bccAddress = Convert.ToString(dsMail.Tables(0).Rows(0)("BCCAddr")).Trim()
             End If
         Catch ex As Exception
-            Return who & " mail NOT sent - recipient lookup failed (" & ex.Message & ")"
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, do not show its text in the popup.
+            ErrorLog.Write(ex, "Product_Formulation.SendNegotiationMail")
+            Return who & " mail NOT sent - recipient lookup failed (error logged)."
         End Try
         OPC_VendorClass.SplitExtraToCc(toAddress, ccAddress)      ' 09-12-2026: extra mail ids of a user go to CC, one mail only
             If toAddress = "" Then Return who & " mail NOT sent - no TOAddr returned"
@@ -2088,7 +2431,12 @@ Partial Class Product_Formulation
             Dim sb As New StringBuilder()
             Dim link As String = FormulationLink(sfId)
             Dim td As String = "style='border:1px solid #999;padding:4px 8px;'"
-            If toVendor Then
+            If toVendor AndAlso renego Then
+                ' 17-12-2026 A4: HO MAIN renegotiated an approved price - the vendor must accept it inside VMS
+                sb.Append("<p>Dear Vendor,</p><p>HO MAIN has <b>renegotiated the price</b> of your approved SKU formulation. <b>Your acceptance is mandatory</b>: please open it in VMS and press <b>Accept revised rate</b> (or submit a counter-proposal).</p>")
+                sb.Append("<p style='color:#0c5460;'><b>HO remarks:</b> " & Server.HtmlEncode(hoRemarks) & "</p>")
+                If Convert.ToString(ViewState("RenegoInfo")) <> "" Then sb.Append("<p style='color:#0c5460;'><b>Renegotiation:</b> " & Server.HtmlEncode(Convert.ToString(ViewState("RenegoInfo"))) & "</p>")
+            ElseIf toVendor Then
                 sb.Append("<p>Dear Vendor,</p><p>HO has reviewed your SKU formulation and revised the rate. Please open it in VMS and either <b>accept</b> the revised rate or submit a counter-proposal.</p>")
                 sb.Append("<p style='color:#0c5460;'><b>HO remarks:</b> " & Server.HtmlEncode(hoRemarks) & "</p>")
             Else
@@ -2117,7 +2465,8 @@ Partial Class Product_Formulation
             sb.Append("<tr><td " & td & " colspan='3' align='right'><b>SKU price per kg</b></td><td " & td & " align='right'><b>" & skuPrice.ToString("0.00") & "</b></td></tr></table><br/>")
 
             sb.Append("<b>Packaging cost</b><table style='border-collapse:collapse;font-family:Segoe UI,Arial;font-size:13px;'>")
-            sb.Append("<tr style='background:#375973;color:#fff;'><th " & td & ">Pack size</th><th " & td & ">Material lines</th><th " & td & ">Processing per kg (incl. labour)</th><th " & td & ">Margin %</th><th " & td & ">Freight per kg</th><th " & td & ">Price per kg</th></tr>")
+            ' 17-12-2026: with FORMULATION_VR2 the Margin % column is replaced by Discount; Freight is the pack's own Freight Cost. total = base - discount + freight
+            sb.Append("<tr style='background:#375973;color:#fff;'><th " & td & ">Pack size</th><th " & td & ">Material lines</th><th " & td & ">Processing per kg (incl. labour)</th>" & If(Vr2(), "<th " & td & ">Discount per kg (deducted)</th>", "<th " & td & ">Margin %</th><th " & td & ">Freight per kg</th>") & "<th " & td & ">Price per kg</th></tr>")
             For Each h As DataRow In PackHdr().Select("", "pack_key")
                 Dim key As Integer = Convert.ToInt32(h("pack_key"))
                 Dim material As Decimal = 0D
@@ -2132,11 +2481,19 @@ Partial Class Product_Formulation
                 Dim proc As Decimal = ParseDecimal(Convert.ToString(h("processing_fee"))), lab As Decimal = ParseDecimal(Convert.ToString(h("labour_charge"))), pct As Decimal = ParseDecimal(Convert.ToString(h("margin_pct")))
                 Dim weight As Decimal = PackContent(Convert.ToString(h("pack_size")))
                 Dim baseAmt As Decimal = skuPrice + If(weight > 0D, (material + lab) / weight, 0D) + proc      ' 07-12-2026: price per kg, processing is per kg
+                If Vr2() Then
+                    Dim disc As Decimal = Math.Round(ParseDecimal(Convert.ToString(h("discount_amt"))), 4)
+                    ' 17-12-2026 depot freight addendum: no per-pack freight (pch_freight_amt = 0); freight is per depot x pack - see the table that follows the packs
+                    Dim totalV2 As Decimal = Math.Round(baseAmt - disc, 2)
+                    sb.Append("<tr><td " & td & ">" & Server.HtmlEncode(Convert.ToString(h("pack_size"))) & "</td><td " & td & ">" & String.Join(", ", lines.ToArray()) & " (= " & material.ToString("0.00") & ")</td><td " & td & " align='right'>" & proc.ToString("0.00") & "</td><td " & td & " align='right'>" & disc.ToString("0.00") & "</td><td " & td & " align='right'><b>" & totalV2.ToString("0.00") & "</b></td></tr>")
+                    Continue For
+                End If
                 Dim freight As Decimal = Math.Round(FreightRate(), 4)          ' freight rate per kg, added after margin
                 Dim total As Decimal = Math.Round(baseAmt + baseAmt * pct / 100D - DiscountRate() + freight, 2)
                 sb.Append("<tr><td " & td & ">" & Server.HtmlEncode(Convert.ToString(h("pack_size"))) & "</td><td " & td & ">" & String.Join(", ", lines.ToArray()) & " (= " & material.ToString("0.00") & ")</td><td " & td & " align='right'>" & proc.ToString("0.00") & "</td><td " & td & " align='right'>" & pct.ToString("0.00") & "</td><td " & td & " align='right'>" & freight.ToString("0.00") & "</td><td " & td & " align='right'><b>" & total.ToString("0.00") & "</b></td></tr>")
             Next
             sb.Append("</table><br/>")
+            sb.Append(DepotFreightMailHtml(sfId))      ' 17-12-2026: location-wise freight (depot x pack) with the delivered prices
             sb.Append("<p><a href='" & link & "'>" & If(toVendor, "Open the formulation to accept or counter the revised rate", "Open the formulation to approve, reject or revise") & "</a></p>")
             sb.Append("<h4 style='color:darkred;'>**This is an auto-generated mail. Please do not reply to this mail**</h4>")
 
@@ -2145,7 +2502,7 @@ Partial Class Product_Formulation
             mailEntity.ToAddress = toAddress
             mailEntity.CCAddress = ccAddress
             mailEntity.BCCAddress = bccAddress
-            mailEntity.MailSubject = If(toVendor, "SKU formulation - HO revised the rate: ", "SKU formulation approval required: ") & hdnProductCode.Value & " - " & ddlvendor.SelectedItem.Text & " (cycle " & cycle & " rev " & revision & ")"
+            mailEntity.MailSubject = If(toVendor, If(renego, "SKU formulation - price renegotiation, your acceptance is required: ", "SKU formulation - HO revised the rate: "), "SKU formulation approval required: ") & hdnProductCode.Value & " - " & ddlvendor.SelectedItem.Text & " (cycle " & cycle & " rev " & revision & ")"
             mailEntity.MailBody = sb.ToString()
             mailEntity.Sender_App = "VMS"
             mailEntity.Sender_Task = "SkuFormulationApproval"
@@ -2155,7 +2512,9 @@ Partial Class Product_Formulation
             Return ""
         Catch ex As Exception
             ' a mail failure must never undo a saved formulation
-            Return who & " mail NOT sent - " & ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, do not show its text in the popup.
+            ErrorLog.Write(ex, "Product_Formulation.SendNegotiationMail")
+            Return who & " mail NOT sent - the mail could not be sent (error logged)."
         End Try
     End Function
 #End Region
@@ -2171,6 +2530,8 @@ Partial Class Product_Formulation
         hdr.Columns.Add("margin_pct", GetType(String))
         hdr.Columns.Add("md_processing", GetType(String))     ' Material Dept suggested processing fee (internal)
         hdr.Columns.Add("md_margin", GetType(String))         ' Material Dept suggested margin % (internal)
+        hdr.Columns.Add("discount_amt", GetType(String))      ' 17-12-2026: Discount, Rs per kg deducted (FORMULATION_VR2)
+        hdr.Columns.Add("freight_amt", GetType(String))       ' 17-12-2026: Freight Cost, Rs per kg added
         ViewState(PackHdrKey) = hdr
 
         Dim dtl As New DataTable()
@@ -2203,6 +2564,73 @@ Partial Class Product_Formulation
         Next
         Return max + 1
     End Function
+
+    ' ---- Modified by MUKESH BHAGAT 18-Dec-2026: every declared pack size opens by default; a pack with no entry is silently skipped on Submit ----
+    ''' <summary>True where the "skip a ticked pack with no entry" rule applies: new formulation switch on, vendor packaging entry (not HO standard, not Material Dept) and the pack list is editable
+    ''' (cblPacks enabled - not a view, rate revision, renegotiation or HO revise). The page script gets the same answer in PF_SKIP.</summary>
+    Protected Function PackSkipActive() As Boolean
+        Return Vr2() AndAlso Not IsStdMode() AndAlso Not HidePackaging() AndAlso cblPacks.Enabled AndAlso Not PackStructureLocked()
+    End Function
+
+    ''' <summary>A pack is ENTERED when any of these is above 0: a packaging material line amount, processing fee, labour charge, discount, or the freight of any selected depot for that pack.</summary>
+    Private Function PackEntered(ByVal h As DataRow) As Boolean
+        If ParseDecimal(Convert.ToString(h("processing_fee"))) > 0D OrElse ParseDecimal(Convert.ToString(h("labour_charge"))) > 0D OrElse ParseDecimal(Convert.ToString(h("discount_amt"))) > 0D Then Return True
+        For Each l As DataRow In PackDtl().Select("pack_key = " & Convert.ToInt32(h("pack_key")))
+            If ParseDecimal(Convert.ToString(l("amount"))) > 0D Then Return True
+        Next
+        If DepotShown() Then
+            Dim st As DepotSel = ReadDepotState()
+            Dim ps As String = Convert.ToString(h("pack_size")).Trim()
+            For Each c As String In st.Codes
+                Dim canon As String = DepotCellCanon(st, c, ps)
+                If canon <> "" AndAlso canon <> "?" AndAlso Decimal.Parse(canon, CultureInfo.InvariantCulture) > 0D Then Return True
+            Next
+        End If
+        Return False
+    End Function
+
+    ''' <summary>The packs that count for validation, snapshot, the save and the mail: all ticked packs, except (where the skip rule applies) those with no entry. Ordered by pack_key.</summary>
+    Private Function PackRows() As List(Of DataRow)
+        Dim skip As Boolean = PackSkipActive()
+        Dim res As New List(Of DataRow)()
+        For Each h As DataRow In PackHdr().Select("", "pack_key")
+            If Not skip OrElse PackEntered(h) Then res.Add(h)
+        Next
+        Return res
+    End Function
+
+    ''' <summary>After a successful save: the packs that were skipped (no entry) leave the page - pack, its lines and its tick.</summary>
+    Private Sub DropEmptyPacks()
+        If Not PackSkipActive() Then Exit Sub
+        Dim hdr As DataTable = PackHdr()
+        Dim dtl As DataTable = PackDtl()
+        For Each h As DataRow In hdr.Select("", "pack_key")
+            If PackEntered(h) Then Continue For
+            For Each r As DataRow In dtl.Select("pack_key = " & Convert.ToInt32(h("pack_key")))
+                dtl.Rows.Remove(r)
+            Next
+            hdr.Rows.Remove(h)
+        Next
+        ViewState(PackHdrKey) = hdr
+        ViewState(PackDtlKey) = dtl
+    End Sub
+
+    ''' <summary>New entry (no saved packs yet) with an editable pack list: every pack size declared for the vendor is opened (ticked) once for the product + shade + vendor.
+    ''' Un-ticking one afterwards is respected (done once per key).</summary>
+    Private Sub DefaultOpenPacks()
+        If Not Vr2() OrElse IsStdMode() OrElse HidePackaging() Then Exit Sub
+        If ParseInteger(hdnId.Value) <> 0 OrElse Not cblPacks.Enabled OrElse PackStructureLocked() Then Exit Sub
+        If cblPacks.Items.Count = 0 Then Exit Sub
+        Dim key As String = CurrentVendor() & "|" & hdnProductCode.Value.Trim() & "|" & ddlShade.SelectedValue
+        If Convert.ToString(ViewState("PackDefKey")) = key Then Exit Sub
+        ViewState("PackDefKey") = key
+        Dim hdr As DataTable = PackHdr()
+        For Each li As ListItem In cblPacks.Items
+            Dim size As String = li.Value.Trim()
+            If hdr.Select("pack_size = '" & size.Replace("'", "''") & "'").Length = 0 Then hdr.Rows.Add(NextKey(hdr, "pack_key"), 0, size, "", "0", "", "", "", "", "")
+        Next
+        ViewState(PackHdrKey) = hdr
+    End Sub
 
     Protected Function IsPackOpen(ByVal packKey As Object) As Boolean
         Return True      ' 03-12-2026 MUKESH BHAGAT: every ticked pack opens automatically (add, edit and view)
@@ -2283,7 +2711,17 @@ Partial Class Product_Formulation
             Dim tProc As TextBox = TryCast(item.FindControl("txtPackProc"), TextBox), tMar As TextBox = TryCast(item.FindControl("txtPackMargin"), TextBox)
             If tProc IsNot Nothing Then hr("processing_fee") = tProc.Text.Trim()
             hr("labour_charge") = "0"      ' labour is part of the processing fee since 19-Oct-2026 (no separate input)
-            If tMar IsNot Nothing Then hr("margin_pct") = tMar.Text.Trim()
+            If Vr2() Then
+                ' 17-12-2026: no margin; per-pack discount (deducted) and freight cost (added), Rs per kg
+                Dim tDisc As TextBox = TryCast(item.FindControl("txtPackDisc"), TextBox)
+                If tDisc IsNot Nothing Then hr("discount_amt") = tDisc.Text.Trim()
+                ' 17-12-2026 depot freight addendum: the per-pack Freight Cost box is gone - freight is per depot x pack (hdnDepotFreight)
+                ' Dim tFrt As TextBox = TryCast(item.FindControl("txtPackFreight"), TextBox)
+                ' If tFrt IsNot Nothing Then hr("freight_amt") = tFrt.Text.Trim()
+                hr("freight_amt") = "0.00"
+            ElseIf tMar IsNot Nothing Then
+                hr("margin_pct") = tMar.Text.Trim()
+            End If
             Dim mP As TextBox = TryCast(item.FindControl("txtMdPackProc"), TextBox), mM As TextBox = TryCast(item.FindControl("txtMdPackMargin"), TextBox)
             If mP IsNot Nothing AndAlso Not mP.ReadOnly Then hr("md_processing") = If(ParseDecimal(mP.Text) > 0D, ParseDecimal(mP.Text).ToString("0.00", CultureInfo.InvariantCulture), "")
             If mM IsNot Nothing AndAlso Not mM.ReadOnly Then hr("md_margin") = If(ParseDecimal(mM.Text) > 0D, ParseDecimal(mM.Text).ToString("0.##", CultureInfo.InvariantCulture), "")
@@ -2316,7 +2754,7 @@ Partial Class Product_Formulation
             Dim size As String = li.Value.Trim()
             Dim existing() As DataRow = hdr.Select("pack_size = '" & size.Replace("'", "''") & "'")
             If li.Selected AndAlso existing.Length = 0 Then
-                hdr.Rows.Add(NextKey(hdr, "pack_key"), 0, size, "", "0", "", "", "")
+                hdr.Rows.Add(NextKey(hdr, "pack_key"), 0, size, "", "0", "", "", "", "", "")
             ElseIf Not li.Selected AndAlso existing.Length > 0 Then
                 Dim pk As Integer = Convert.ToInt32(existing(0)("pack_key"))
                 For Each r As DataRow In dtl.Select("pack_key = " & pk)
@@ -2392,7 +2830,8 @@ Partial Class Product_Formulation
     ''' <summary>Server-side check of the packs before submit; "" when valid. Packaging cost is mandatory.</summary>
     Private Function ValidatePacks() As String
         If PackHdr().Rows.Count = 0 Then Return "Packaging cost is required: tick at least one pack size."
-        For Each h As DataRow In PackHdr().Rows
+        If PackRows().Count = 0 Then Return "Enter the packaging cost of at least one pack size."      ' Modified by MUKESH BHAGAT 18-Dec-2026: every ticked pack is empty
+        For Each h As DataRow In PackRows()
             Dim packSize As String = Convert.ToString(h("pack_size"))
             If PackContent(packSize) <= 0D Then Return "Pack size " & packSize & " has no weight / volume, so its price cannot be calculated."
             For Each l As DataRow In PackDtl().Select("pack_key = " & Convert.ToInt32(h("pack_key")))
@@ -2402,7 +2841,25 @@ Partial Class Product_Formulation
                 If name = "" OrElse amtText = "" Then Return "Please fill Cost name and Amount for every line of " & packSize & " packaging."
             Next
         Next
-        For Each h As DataRow In PackHdr().Rows
+        If Vr2() Then
+            ' 17-12-2026: discount / freight cost per pack (same rules as opc_sku_formulation_save_vr2): not negative, discount not more than the price before discount
+            Dim sku As Decimal = CalculateSkuPrice(GetGridTable(), LossPct())
+            For Each h As DataRow In PackRows()
+                Dim pk As Integer = Convert.ToInt32(h("pack_key"))
+                Dim ps As String = Convert.ToString(h("pack_size"))
+                Dim disc As Decimal = ParseDecimal(Convert.ToString(h("discount_amt"))), frt As Decimal = ParseDecimal(Convert.ToString(h("freight_amt")))
+                If disc < 0D Then Return "Discount cannot be negative (" & ps & " packaging)."
+                If frt < 0D Then Return "Freight cost cannot be negative (" & ps & " packaging)."
+                Dim material As Decimal = 0D
+                For Each l As DataRow In PackDtl().Select("pack_key = " & pk)
+                    If Convert.ToString(l("cost_name")).Trim() <> "" Then material += ParseDecimal(Convert.ToString(l("amount")))
+                Next
+                Dim baseAmt As Decimal = sku + material / PackContent(ps) + ParseDecimal(Convert.ToString(h("processing_fee")))
+                If Math.Round(disc, 4) > Math.Round(baseAmt, 4) Then Return "Discount is more than the price (" & ps & " packaging)."
+            Next
+            Return ""
+        End If
+        For Each h As DataRow In PackRows()
             Dim marginPct As Decimal = ParseDecimal(Convert.ToString(h("margin_pct")))
             If marginPct < 0D OrElse marginPct > 100D Then Return "Margin % must be between 0 and 100 (" & Convert.ToString(h("pack_size")) & " packaging)."
         Next
@@ -2455,6 +2912,7 @@ Partial Class Product_Formulation
                 If cblPacks.Items.FindByValue(desc) Is Nothing Then cblPacks.Items.Add(New ListItem(desc, desc))
             Next
         End If
+        DefaultOpenPacks()      ' Modified by MUKESH BHAGAT 18-Dec-2026: every declared pack size is opened by default (new entry)
         SyncPackTicks()
     End Sub
 
@@ -2538,12 +2996,674 @@ Partial Class Product_Formulation
     End Sub
 #End Region
 
+#Region "formulation A1-A6 additions - Author: MUKESH BHAGAT 17-12-2026"
+    ' ---- A1 / A2: vendor-specific standard formulation (HO standard mode) ----
+    ''' <summary>The vendor HO picked in the "Vendor-specific" selector of the standard entry ("" = the main formulation).</summary>
+    Private Function StdVendor() As String
+        Return ""          ' 21-12-2026: the single-vendor picker is gone - HO ticks vendors (cblStdVendors); kept as "" so the old single-vendor paths stay dormant
+    End Function
+
+    Private Sub StdVendorListLoad()
+        If Not IsHoUser() Then Exit Sub
+        MarkStdVendors()
+    End Sub
+
+    ''' <summary>Rebuilds the vendor selector from the vendor dropdown; vendors that already have their own copy of the picked brand / product / shade are marked.</summary>
+    Private Sub MarkStdVendors()
+        Dim sel As String = ddlStdVendor.SelectedValue
+        Dim own As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        If StdKeyReady() Then
+            Try
+                For Each r As DataRow In New OPC_VendorClass().GetStdFormulationVendorList(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade()).Rows
+                    own.Add(Convert.ToString(r("vendor_code")).Trim())
+                Next
+            Catch
+            End Try
+        End If
+        ddlStdVendor.Items.Clear()
+        ddlStdVendor.Items.Add(New ListItem("-- Main formulation (all vendors) --", ""))
+        For Each it As ListItem In ddlvendor.Items
+            If it.Value <> "" Then ddlStdVendor.Items.Add(New ListItem(it.Text & If(own.Contains(it.Value.Trim()), "  [own formulation]", ""), it.Value))
+        Next
+        If ddlStdVendor.Items.FindByValue(sel) IsNot Nothing Then ddlStdVendor.SelectedValue = sel
+        ' 18-12-2026: "Copy formulation from" = the main formulation and every OTHER vendor that has its own formulation of this brand / product / shade
+        Dim fromSel As String = ddlStdCopyFrom.SelectedValue
+        ddlStdCopyFrom.Items.Clear()
+        If StdKeyReady() AndAlso MainFormulationExists() Then ddlStdCopyFrom.Items.Add(New ListItem("-- Existing standard (main) formulation --", ""))          ' only when there is one (old data); a new product has none
+        If ddlStdCopyFrom.Items.Count = 0 Then ddlStdCopyFrom.Items.Add(New ListItem("-- Pick a formulation to copy --", "#NONE"))
+        Dim target As String = ddlStdVendor.SelectedValue.Trim()
+        For Each it As ListItem In ddlvendor.Items
+            If it.Value <> "" AndAlso own.Contains(it.Value.Trim()) AndAlso Not String.Equals(it.Value.Trim(), target, StringComparison.OrdinalIgnoreCase) Then ddlStdCopyFrom.Items.Add(New ListItem(it.Text, it.Value.Trim()))
+        Next
+        If ddlStdCopyFrom.Items.FindByValue(fromSel) IsNot Nothing Then ddlStdCopyFrom.SelectedValue = fromSel
+        ' 21-12-2026: "Give this formulation to more vendors" - every vendor except the one picked above (that one is always included); ticks are kept
+        Dim ticked As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each li As ListItem In cblStdVendors.Items
+            If li.Selected Then ticked.Add(li.Value.Trim())
+        Next
+        Dim tickKey As String = ddlBrand.SelectedValue.Trim() & "|" & hdnProductCode.Value.Trim() & "|" & CurrentShade()
+        If Convert.ToString(ViewState("StdTickKey")) <> tickKey Then ticked.Clear()          ' another brand / product / shade: the ticks of the previous one must not carry over
+        ViewState("StdTickKey") = tickKey
+        cblStdVendors.Items.Clear()
+        For Each it As ListItem In ddlvendor.Items
+            If it.Value <> "" AndAlso Not String.Equals(it.Value.Trim(), target, StringComparison.OrdinalIgnoreCase) Then
+                cblStdVendors.Items.Add(New ListItem(it.Text & If(own.Contains(it.Value.Trim()), "  [own]", ""), it.Value.Trim()) With {.Selected = ticked.Contains(it.Value.Trim())})
+            End If
+        Next
+    End Sub
+
+    Private Function MainFormulationExists() As Boolean
+        Try
+            Dim ds As DataSet = New OPC_VendorClass().GetStdFormulationVr2(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade(), "")
+            Return ds IsNot Nothing AndAlso ds.Tables.Count > 1 AndAlso ds.Tables(0).Rows.Count > 0 AndAlso ds.Tables(1).Rows.Count > 0
+        Catch
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>Vendors HO ticked in "Give this formulation to more vendors".</summary>
+    Private Function TickedStdVendors() As List(Of String)
+        Dim l As New List(Of String)
+        If Not IsStdMode() OrElse Not Vr2() Then Return l
+        For Each li As ListItem In cblStdVendors.Items
+            If li.Selected AndAlso li.Value.Trim() <> "" AndAlso Not l.Contains(li.Value.Trim()) Then l.Add(li.Value.Trim())
+        Next
+        Return l
+    End Function
+
+    ''' <summary>Saves the lines on screen as the own formulation of each vendor in the list (vendor picked above + ticked vendors).
+    ''' A vendor without its own copy gets one created from the main formulation first and then changed to the lines; when the lines are the
+    ''' same as the main formulation nothing is created (that vendor keeps following main). Returns True when no vendor failed.</summary>
+    Private Function SaveStdForManyVendors(vendors As List(Of String), lines As DataTable, ByRef summary As String, ByRef savedCount As Integer) As Boolean
+        Dim vc As New OPC_VendorClass()
+        Dim brand As String = ddlBrand.SelectedValue.Trim(), prod As String = hdnProductCode.Value.Trim(), shade As String = CurrentShade()
+        Dim sb As New StringBuilder()
+        Dim allOk As Boolean = True
+        Dim nSaved As Integer = 0, nSame As Integer = 0, nFail As Integer = 0
+        Dim failLines As New StringBuilder()
+        For Each v As String In vendors
+            Dim before As Integer = sb.Length
+            Dim name As String = Server.HtmlEncode(VendorText(v))
+            Try
+                Dim existed As Boolean = TargetHasOwnFormulation(v)
+                Dim res As OPC_VendorClass.SkuFormulationSaveResult = vc.SaveStdFormulationForVendor(brand, prod, shade, v, lines, userInfo.userIDEntity, True)
+                If res.Status = 1 Then
+                    nSaved += 1
+                    sb.Append("<b>").Append(name).Append("</b>: saved (").Append(If(existed, "new version ", "version ")).Append(res.Version).Append(")<br/>")
+                ElseIf res.Status = 2 Then
+                    nSame += 1
+                    sb.Append("<b>").Append(name).Append("</b>: no change - already has these lines<br/>")
+                Else
+                    nFail += 1
+                    sb.Append("<b>").Append(name).Append("</b>: not saved - ").Append(Server.HtmlEncode(If(res.Message = "", "something went wrong", res.Message))).Append("<br/>") : allOk = False
+                End If
+            Catch ex As Exception
+                nFail += 1
+                sb.Append("<b>").Append(name).Append("</b>: not saved - an error occurred<br/>") : allOk = False
+            End Try
+            If sb.ToString(before, sb.Length - before).Contains("not saved") Then failLines.Append(sb.ToString(before, sb.Length - before))
+        Next
+        savedCount = nSaved
+        If vendors.Count > 10 Then          ' a long list: counts, and the vendors that failed
+            summary = "Saved: " & nSaved & " &nbsp; No change: " & nSame & " &nbsp; Not saved: " & nFail & "<br/>" & failLines.ToString()
+        Else
+            summary = sb.ToString()
+        End If
+        Return allOk
+    End Function
+
+    ''' <summary>Name of a vendor code from the vendor dropdown (the code itself when not found).</summary>
+    Private Function VendorText(code As String) As String
+        Dim it As ListItem = ddlvendor.Items.FindByValue(code)
+        Return If(it Is Nothing, code, it.Text)
+    End Function
+
+    ''' <summary>True when the vendor already has its own (active) formulation of the picked brand / product / shade.</summary>
+    Private Function TargetHasOwnFormulation(vendorCode As String) As Boolean
+        Try
+            For Each r As DataRow In New OPC_VendorClass().GetStdFormulationVendorList(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade()).Rows
+                If String.Equals(Convert.ToString(r("vendor_code")).Trim(), vendorCode.Trim(), StringComparison.OrdinalIgnoreCase) Then Return True
+            Next
+        Catch
+        End Try
+        Return False
+    End Function
+
+    ''' <summary>HO loads the formulation of another vendor (or the main one) into the picked vendor; nothing is stored until Save.</summary>
+    Protected Sub btnStdCopyFrom_Click(sender As Object, e As EventArgs)
+        If Not IsStdMode() OrElse Not Vr2() Then Exit Sub
+        CapturePackInputs()
+        If Not StdKeyReady() Then
+            BindRawMatGrid()
+            RmActionPopup.ShowError(Me, "Pick Brand, Product and Shade first.") : Exit Sub
+        End If
+        If ddlStdCopyFrom.SelectedValue = "#NONE" Then
+            BindRawMatGrid()
+            RmActionPopup.ShowError(Me, "There is no existing formulation of this product to copy from. Add the raw materials in step 3.") : Exit Sub
+        End If
+        ReloadStandardRows(ddlStdCopyFrom.SelectedValue.Trim())
+    End Sub
+
+    Protected Sub ddlStdVendor_SelectedIndexChanged(sender As Object, e As EventArgs)
+        If Not IsStdMode() Then Exit Sub
+        CapturePackInputs()
+        ReloadStandardRows()
+    End Sub
+
+    Protected Sub btnStdVendorCopy_Click(sender As Object, e As EventArgs)
+        If Not IsStdMode() OrElse Not Vr2() Then Exit Sub
+        CapturePackInputs()
+        If Not StdKeyReady() OrElse StdVendor() = "" Then
+            BindRawMatGrid()
+            RmActionPopup.ShowError(Me, "Pick Brand, Product, Shade and the vendor first.") : Exit Sub
+        End If
+        ' Modified by MUKESH BHAGAT 18-Dec-2026: nothing is written here any more - the copy is only PREPARED on screen and created when
+        ' HO presses "Save vendor formulation" (old: the copy was stored the moment this button was clicked).
+        ViewState("StdCopyPending") = StdCopyKey()
+        ReloadStandardRows()
+        RmActionPopup.ShowSuccess(Me, "The main formulation is loaded for this vendor. Change its raw materials / percentages and press 'Save vendor formulation' - nothing is saved until then.")
+    End Sub
+
+    ''' <summary>Brand|product|shade|vendor of the copy that was prepared on screen (not stored yet).</summary>
+    Private Function StdCopyKey() As String
+        Return ddlBrand.SelectedValue.Trim() & "|" & hdnProductCode.Value.Trim() & "|" & CurrentShade() & "|" & StdVendor()
+    End Function
+
+    Private Function StdCopyPending() As Boolean
+        Return IsStdMode() AndAlso Vr2() AndAlso StdVendor() <> "" AndAlso Convert.ToString(ViewState("StdVendorSpecific")) <> "Y" AndAlso Convert.ToString(ViewState("StdCopyPending")) = StdCopyKey()
+    End Function
+
+    Protected Sub btnStdVendorRemove_Click(sender As Object, e As EventArgs)
+        If Not IsStdMode() OrElse Not Vr2() Then Exit Sub
+        CapturePackInputs()
+        If Not StdKeyReady() OrElse StdVendor() = "" Then
+            BindRawMatGrid()
+            RmActionPopup.ShowError(Me, "Pick Brand, Product, Shade and the vendor first.") : Exit Sub
+        End If
+        Dim msg As String = ""
+        Dim ok As Boolean = New OPC_VendorClass().RemoveStdFormulationForVendor(ddlBrand.SelectedValue.Trim(), hdnProductCode.Value.Trim(), CurrentShade(), StdVendor(), userInfo.userIDEntity, msg)
+        ReloadStandardRows()
+        If ok Then RmActionPopup.ShowSuccess(Me, msg) Else RmActionPopup.ShowError(Me, msg)
+    End Sub
+
+'     ' ---- A3: location-wise freight (read only) ----
+'     ''' <summary>Read-only "Location-wise freight" table: every depot of the vendor with its freight and the delivered price per pack
+'     ''' (pack price + that depot's freight). The delivered cells are filled by the page script (pfRecalcDepot) from the live pack totals.</summary>
+'     Private Sub RenderDepotFreight()
+'         litDepotFreight.Text = ""
+'         If Not Vr2() OrElse IsStdMode() OrElse HidePackaging() Then Exit Sub
+'         Dim vendor As String = CurrentVendor()
+'         If vendor = "" Then Exit Sub
+'         Dim dt As DataTable = Nothing
+'         Try
+'             dt = New OPC_VendorClass().GetVendorDepotFreight(vendor)
+'         Catch
+'             Exit Sub          ' location freight is information only: a failed lookup never breaks the page
+'         End Try
+'         Dim inv As CultureInfo = CultureInfo.InvariantCulture
+'         Dim sb As New StringBuilder()
+'         sb.Append("<details class='pf-depot' open='open'><summary>Location-wise freight <span class='pf-muted'>(read only - set on the vendor's depot freight; delivered price per kg = pack price + the depot's freight)</span></summary>")
+'         If dt Is Nothing OrElse dt.Rows.Count = 0 Then
+'             sb.Append("<p class='pf-muted' style='margin:6px 0;'>No location-wise freight has been entered for this vendor.</p></details>")
+'             litDepotFreight.Text = sb.ToString()
+'             Exit Sub
+'         End If
+'         Dim packs As New List(Of String)()
+'         For Each h As DataRow In PackHdr().Select("", "pack_key")
+'             Dim ps As String = Convert.ToString(h("pack_size")).Trim()
+'             If ps <> "" AndAlso Not packs.Contains(ps) Then packs.Add(ps)
+'         Next
+'         sb.Append("<div class='pf-table-wrap'><table class='pf-table pf-depot-table'><thead><tr><th>Depot</th><th>State</th><th class='pf-right'>Freight (&#8377; per kg)</th>")
+'         For Each ps As String In packs
+'             sb.Append("<th class='pf-right'>" & Server.HtmlEncode(ps) & " delivered (&#8377; per kg)</th>")
+'         Next
+'         sb.Append("</tr></thead><tbody>")
+'         For Each r As DataRow In dt.Rows
+'             Dim frt As Decimal = Convert.ToDecimal(r("freight_kg_rs"))
+'             sb.Append("<tr data-frt='" & frt.ToString("0.####", inv) & "'><td>" & Server.HtmlEncode(Convert.ToString(r("depot_name")).Trim()) & "</td><td>" & Server.HtmlEncode(Convert.ToString(r("state")).Trim()) & "</td><td class='pf-right'>" & frt.ToString("0.00", inv) & "</td>")
+'             For Each ps As String In packs
+'                 sb.Append("<td class='pf-right'><span class='pf-depcell' data-pack='" & Server.HtmlEncode(ps) & "'>-</span></td>")
+'             Next
+'             sb.Append("</tr>")
+'         Next
+'         sb.Append("</tbody></table></div></details>")
+'         litDepotFreight.Text = sb.ToString()
+'     End Sub
+
+    ' ---- Depot-wise freight INPUT - Author: MUKESH BHAGAT 17-12-2026 (depot freight addendum; replaces the read-only A3 table commented out above) ----
+    ' After Shade the vendor picks depots (select2 multi-select, loaded from opc_depot_list_vr1); the page script builds the "Location-wise freight" grid from them:
+    ' rows = selected depots, columns = ticked pack sizes, one box per cell (Rs per kg, 0 or more, up to 4 decimals) + the live delivered price.
+    ' The hidden field hdnDepotFreight = {"d":["CODE",..],"c":{"CODE|pack lower":"1.2500"}} is the single source of truth: the script writes it, LoadDepotSaved sets it from the
+    ' saved rows, it comes back with every postback (typed values survive ticking a pack, adding / removing a depot, shade change ...).
+    Private _depotList As DataTable = Nothing
+    Private _depotListVendor As String = Nothing
+    Private _depotFail As Boolean = False
+    Private _depotSaved As DataTable = Nothing
+    Private _depotLast As Dictionary(Of String, String) = Nothing
+    Private _depotNames As Dictionary(Of String, String) = Nothing
+
+    Private Class DepotSel
+        Public Codes As New List(Of String)()
+        Public Cells As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+    End Class
+
+    ''' <summary>Active depots for the current vendor (opc_depot_list_vr1), once per request. A failing lookup (script F06 not deployed) switches the depot section off.</summary>
+    Private Function DepotListTable() As DataTable
+        Dim v As String = CurrentVendor()
+        If _depotListVendor Is Nothing OrElse _depotListVendor <> v Then
+            _depotListVendor = v
+            _depotFail = False
+            _depotNames = Nothing
+            Try
+                _depotList = New OPC_VendorClass().GetDepotListVr1(v)
+            Catch
+                _depotFail = True          ' the section is simply not offered and the save falls back to opc_sku_formulation_save_vr2
+                _depotList = Nothing
+            End Try
+        End If
+        Return If(_depotList, New DataTable())
+    End Function
+
+    ''' <summary>True when the depot dropdown + Location-wise freight grid are on the page: new formulation switch on, not the HO standard mode, not the Material Dept, a vendor known and the depot list available.</summary>
+    Protected Function DepotShown() As Boolean
+        If Not Vr2() OrElse IsStdMode() OrElse HidePackaging() Then Return False
+        If CurrentVendor() = "" Then Return False
+        DepotListTable()
+        Return Not _depotFail
+    End Function
+
+    ''' <summary>Depot freight is editable exactly where the packaging inputs are (SetEditable stores it); a new formulation is always editable.</summary>
+    Private Function DepotEditable() As Boolean
+        If RevMode() Then Return False          ' Modified by MUKESH BHAGAT 17-Dec-2026: HO opened rates for a rate revision - depot freight is locked there (the save procedure refuses a change), like the discount
+        If ParseInteger(hdnId.Value) = 0 Then Return True
+        Return Convert.ToString(ViewState("DepotEdit")) = "Y"
+    End Function
+
+    Private Function ReadDepotState() As DepotSel
+        Dim s As New DepotSel()
+        Dim json As String = hdnDepotFreight.Value
+        If String.IsNullOrWhiteSpace(json) Then Return s
+        Try
+            Dim root As Dictionary(Of String, Object) = TryCast(New System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(json), Dictionary(Of String, Object))
+            If root Is Nothing Then Return s
+            If root.ContainsKey("d") Then
+                Dim arr As System.Collections.IEnumerable = TryCast(root("d"), System.Collections.IEnumerable)
+                If arr IsNot Nothing Then
+                    For Each o As Object In arr
+                        Dim c As String = Convert.ToString(o).Trim()
+                        If c <> "" AndAlso Not s.Codes.Contains(c) Then s.Codes.Add(c)
+                    Next
+                End If
+            End If
+            If root.ContainsKey("c") Then
+                Dim cells As Dictionary(Of String, Object) = TryCast(root("c"), Dictionary(Of String, Object))
+                If cells IsNot Nothing Then
+                    For Each kv As KeyValuePair(Of String, Object) In cells
+                        s.Cells(kv.Key) = If(kv.Value Is Nothing, "", Convert.ToString(kv.Value).Trim())
+                    Next
+                End If
+            End If
+        Catch
+            s = New DepotSel()
+        End Try
+        Return s
+    End Function
+
+    Private Sub WriteDepotState(ByVal codes As List(Of String), ByVal cells As Dictionary(Of String, String))
+        Dim o As New Dictionary(Of String, Object)()
+        o("d") = codes
+        o("c") = cells
+        hdnDepotFreight.Value = New System.Web.Script.Serialization.JavaScriptSerializer().Serialize(o)
+    End Sub
+
+    ''' <summary>Canonical text of one cell: "" = empty, "?" = not a number, else 4 decimals (same as pfDepFmt4 in the page script).</summary>
+    Private Shared Function DepotCellCanon(ByVal st As DepotSel, ByVal code As String, ByVal pack As String) As String
+        Dim t As String = Nothing
+        If Not st.Cells.TryGetValue(code & "|" & pack.Trim().ToLowerInvariant(), t) Then t = Nothing      ' TryGetValue leaves Nothing when missing
+        If t Is Nothing OrElse t.Trim() = "" Then Return ""
+        Dim d As Decimal = 0D
+        If Decimal.TryParse(t.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, d) Then Return d.ToString("0.0000", CultureInfo.InvariantCulture)
+        Return "?"
+    End Function
+
+    ''' <summary>Depots + freight of the snapshot: "Z" then for every selected depot (code order) and ticked pack: code|pack|value; - identical to pfDepotSnapshot() in the page script.</summary>
+    Private Function DepotSnapshot() As String
+        If Not DepotShown() Then Return ""
+        Dim st As DepotSel = ReadDepotState()
+        Dim codes As New List(Of String)(st.Codes)
+        codes.Sort(StringComparer.Ordinal)
+        Dim sb As New StringBuilder("Z")
+        For Each c As String In codes
+            For Each h As DataRow In PackRows()      ' Modified by MUKESH BHAGAT 18-Dec-2026: skipped (empty) packs are not checked
+                Dim ps As String = Convert.ToString(h("pack_size")).Trim()
+                sb.Append(c).Append("|").Append(ps).Append("|").Append(DepotCellCanon(st, c, ps)).Append(";")
+            Next
+        Next
+        Return sb.ToString()
+    End Function
+
+    ''' <summary>Saved depot freight rows of the opened version (opc_sku_formulation_depot_freight_get_vr1); empty when none / not deployed.</summary>
+    Private Function DepotSavedTable() As DataTable
+        If _depotSaved Is Nothing Then
+            _depotSaved = New DataTable()
+            Dim sfId As Integer = ParseInteger(hdnId.Value)
+            If sfId > 0 Then
+                Try
+                    _depotSaved = New OPC_VendorClass().GetFormulationDepotFreightVr1(sfId)
+                Catch
+                    _depotSaved = New DataTable()
+                End Try
+            End If
+        End If
+        Return _depotSaved
+    End Function
+
+    ''' <summary>The version's saved depots + freight become the page state (called by Binddata, after the packs are loaded).</summary>
+    Private Sub LoadDepotSaved(ByVal sfId As Integer)
+        hdnDepotFreight.Value = ""
+        _depotSaved = Nothing : _depotLast = Nothing : _depotNames = Nothing
+        If Not DepotShown() Then Exit Sub
+        Dim codes As New List(Of String)()
+        Dim cells As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        For Each r As DataRow In DepotSavedTable().Rows
+            If IsDBNull(r("freight_amt")) Then Continue For
+            Dim c As String = Convert.ToString(r("depot_code")).Trim()
+            If c = "" Then Continue For
+            If Not codes.Contains(c) Then codes.Add(c)
+            cells(c & "|" & Convert.ToString(r("pack_size")).Trim().ToLowerInvariant()) = Convert.ToDecimal(r("freight_amt")).ToString("0.0000", CultureInfo.InvariantCulture)
+        Next
+        WriteDepotState(codes, cells)
+    End Sub
+
+    ''' <summary>"was" figures: freight per depot x pack of the in-force approved release (key code|pack lower -> 4 decimals).</summary>
+    Private Function DepotLastApproved() As Dictionary(Of String, String)
+        If _depotLast Is Nothing Then
+            _depotLast = New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+            Dim sfId As Integer = ParseInteger(hdnId.Value)
+            If sfId > 0 Then
+                Try
+                    For Each r As DataRow In New OPC_VendorClass().GetFormulationDepotFreightLastApprovedVr1(sfId).Rows
+                        If IsDBNull(r("freight_amt")) Then Continue For
+                        _depotLast(Convert.ToString(r("depot_code")).Trim() & "|" & Convert.ToString(r("pack_size")).Trim().ToLowerInvariant()) = Convert.ToDecimal(r("freight_amt")).ToString("0.0000", CultureInfo.InvariantCulture)
+                    Next
+                Catch
+                    _depotLast.Clear()          ' markers are information only
+                End Try
+            End If
+        End If
+        Return _depotLast
+    End Function
+
+    ''' <summary>depot code -> "code - name" for the vendor's depot list plus depots already saved on this version (made inactive since, still shown).</summary>
+    Private Function DepotNameMap() As Dictionary(Of String, String)
+        If _depotNames Is Nothing OrElse _depotListVendor <> CurrentVendor() Then
+            DepotListTable()
+            _depotNames = New Dictionary(Of String, String)(StringComparer.Ordinal)
+            For Each r As DataRow In DepotListTable().Rows
+                Dim c As String = Convert.ToString(r("depot_code")).Trim()
+                If c <> "" AndAlso Not _depotNames.ContainsKey(c) Then _depotNames(c) = c & " - " & Convert.ToString(r("depot_name")).Trim()
+            Next
+            For Each r As DataRow In DepotSavedTable().Rows
+                Dim c As String = Convert.ToString(r("depot_code")).Trim()
+                If c <> "" AndAlso Not _depotNames.ContainsKey(c) Then _depotNames(c) = c & " - " & Convert.ToString(r("depot_name")).Trim()
+            Next
+        End If
+        Return _depotNames
+    End Function
+
+    ''' <summary>Server check of the depot freight before a save: every selected depot must be known and have a freight of 0 to 99999.9999 for every ticked pack size. "" = valid.</summary>
+    Private Function ValidateDepotFreight() As String
+        If Not DepotShown() Then Return ""
+        Dim st As DepotSel = ReadDepotState()
+        If st.Codes.Count = 0 Then Return ""          ' Modified by MUKESH BHAGAT 17-Dec-2026: freight is optional - no depot = nothing to check (saving with no depot removes the saved depot freight)
+        Dim names As Dictionary(Of String, String) = DepotNameMap()
+        ' Modified by MUKESH BHAGAT 17-Dec-2026: depots saved on this version that are no longer active / in the depot list are named (from the database, HTML-encoded) so the vendor removes them
+        Dim activeCodes As New HashSet(Of String)(StringComparer.Ordinal)
+        For Each r As DataRow In DepotListTable().Rows
+            activeCodes.Add(Convert.ToString(r("depot_code")).Trim())
+        Next
+        Dim gone As New List(Of String)()
+        For Each r As DataRow In DepotSavedTable().Rows
+            Dim sc As String = Convert.ToString(r("depot_code")).Trim()
+            If sc <> "" AndAlso Not activeCodes.Contains(sc) AndAlso st.Codes.Contains(sc) AndAlso Not gone.Contains(sc) Then gone.Add(sc)
+        Next
+        If gone.Count > 0 Then
+            Dim nm As New List(Of String)()
+            For Each sc As String In gone
+                nm.Add(If(names.ContainsKey(sc), names(sc), sc))
+            Next
+            Return "Saved depot(s) no longer active / not in the depot list: " & Server.HtmlEncode(String.Join(", ", nm.ToArray())) & ". Remove them from the Depots field, then save again."
+        End If
+        For Each c As String In st.Codes
+            ' the posted depot code is never echoed (fixed text); only names read from the database are shown
+            If Not names.ContainsKey(c) Then Return "A selected depot is not available for this vendor. Remove it from the Depots list and select the depots again."
+            For Each h As DataRow In PackRows()      ' Modified by MUKESH BHAGAT 18-Dec-2026: skipped (empty) packs have no depot snapshot cells
+                Dim ps As String = Server.HtmlEncode(Convert.ToString(h("pack_size")).Trim())
+                Dim canon As String = DepotCellCanon(st, c, Convert.ToString(h("pack_size")).Trim())
+                Dim dn As String = Server.HtmlEncode(names(c))
+                If canon = "" Then Return "Location-wise freight: enter the freight (Rs per kg, 0 or more) for depot " & dn & ", pack " & ps & "."
+                If canon = "?" Then Return "Location-wise freight: the freight of depot " & dn & ", pack " & ps & " is not a valid number."
+                Dim v As Decimal = Decimal.Parse(canon, CultureInfo.InvariantCulture)
+                If v < 0D OrElse v > 99999.9999D Then Return "Location-wise freight: the freight of depot " & dn & ", pack " & ps & " must be between 0 and 99999.9999 (Rs per kg)."
+            Next
+        Next
+        Return ""
+    End Function
+
+    ''' <summary>Rows for @depot_freight of opc_sku_formulation_save_vr3 (one per selected depot x ticked pack); empty when no depot is selected.</summary>
+    Private Function BuildDepotFreightTable() As DataTable
+        Dim t As DataTable = OPC_VendorClass.NewDepotFreightTableVr1()
+        If Not DepotShown() Then Return t
+        Dim st As DepotSel = ReadDepotState()
+        Dim codes As New List(Of String)(st.Codes)
+        codes.Sort(StringComparer.Ordinal)
+        For Each c As String In codes
+            For Each h As DataRow In PackRows()      ' Modified by MUKESH BHAGAT 18-Dec-2026: skipped (empty) packs are not sent in @depot_freight
+                Dim ps As String = Convert.ToString(h("pack_size")).Trim()
+                Dim canon As String = DepotCellCanon(st, c, ps)
+                If canon <> "" AndAlso canon <> "?" Then t.Rows.Add(ps, c, Decimal.Parse(canon, CultureInfo.InvariantCulture))
+            Next
+        Next
+        Return t
+    End Function
+
+    ''' <summary>PreRender: the depot dropdown (select2, "code - name"), the data the page script needs (window.PF_DEPOT) and the section switches.</summary>
+    Private Sub RenderDepotFreight()
+        litDepotSelect.Text = "" : litDepotData.Text = ""
+        pnlDepotFreight.Visible = False : divFxDepots.Visible = False
+        If Not DepotShown() Then Exit Sub
+        pnlDepotFreight.Visible = True : divFxDepots.Visible = True
+        Dim inv As CultureInfo = CultureInfo.InvariantCulture
+        Dim edit As Boolean = DepotEditable()
+        Dim st As DepotSel = ReadDepotState()
+        Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
+        Dim items As New List(Of Object())()          ' code, name, state, default freight text (or Nothing)
+        For Each r As DataRow In DepotListTable().Rows
+            Dim c As String = Convert.ToString(r("depot_code")).Trim()
+            If c = "" OrElse seen.Contains(c) Then Continue For
+            seen.Add(c)
+            Dim def As Object = Nothing
+            If r.Table.Columns.Contains("default_freight_kg_rs") AndAlso Not IsDBNull(r("default_freight_kg_rs")) Then def = Convert.ToDecimal(r("default_freight_kg_rs")).ToString("0.0000", inv)
+            items.Add(New Object() {c, Convert.ToString(r("depot_name")).Trim(), If(r.Table.Columns.Contains("depot_state"), Convert.ToString(r("depot_state")).Trim(), ""), def})
+        Next
+        For Each r As DataRow In DepotSavedTable().Rows          ' saved on this version but no longer in the vendor's list: still shown
+            Dim c As String = Convert.ToString(r("depot_code")).Trim()
+            If c = "" OrElse seen.Contains(c) Then Continue For
+            seen.Add(c)
+            items.Add(New Object() {c, Convert.ToString(r("depot_name")).Trim(), If(r.Table.Columns.Contains("depot_state"), Convert.ToString(r("depot_state")).Trim(), ""), Nothing})
+        Next
+        Dim sb As New StringBuilder()
+        sb.Append("<select id=""pfDepotSel"" class=""form-control select2"" multiple=""multiple"" style=""width:100%;"" data-placeholder=""Search and select depots (code - name)""" & If(edit, "", " disabled=""disabled""") & ">")
+        Dim jl As New List(Of Object)()
+        For Each it As Object() In items
+            Dim c As String = Convert.ToString(it(0))
+            sb.Append("<option value=""" & Server.HtmlEncode(c) & """" & If(st.Codes.Contains(c), " selected=""selected""", "") & ">" & Server.HtmlEncode(c & " - " & Convert.ToString(it(1))) & "</option>")
+            Dim d As New Dictionary(Of String, Object)()
+            d("c") = c : d("n") = it(1) : d("s") = it(2) : d("f") = it(3)
+            jl.Add(d)
+        Next
+        sb.Append("</select>")
+        litDepotSelect.Text = sb.ToString()
+        Dim data As New Dictionary(Of String, Object)()
+        data("on") = True
+        data("edit") = edit
+        data("list") = jl
+        Dim la As Dictionary(Of String, String) = DepotLastApproved()
+        data("la") = la
+        data("hasLa") = la.Count > 0
+        litDepotData.Text = "<script type='text/javascript'>window.PF_DEPOT = " & New System.Web.Script.Serialization.JavaScriptSerializer().Serialize(data).Replace("</", "<\/") & ";</script>"
+    End Sub
+
+    ''' <summary>Mail table "Location-wise freight": depot x pack size, freight and delivered price per kg (= the pack's price per kg + the depot's freight), read from what was saved.
+    ''' Same formula as the page script: delivered = round(pack price + freight, 2). "" when the version has no depot freight (or the procedures are not deployed).</summary>
+    Private Function DepotFreightMailHtml(ByVal sfId As Integer) As String
+        If Not Vr2() OrElse sfId <= 0 Then Return ""
+        Try
+            Dim obj As New OPC_VendorClass()
+            Dim fr As DataTable = obj.GetFormulationDepotFreightVr1(sfId)
+            If fr Is Nothing OrElse fr.Rows.Count = 0 Then Return ""
+            Dim ds As DataSet = obj.GetSkuFormulationVr2(sfId)
+            If ds Is Nothing OrElse ds.Tables.Count < 3 Then Return ""
+            Dim inv As CultureInfo = CultureInfo.InvariantCulture
+            Dim packs As New List(Of String)()
+            Dim price As New Dictionary(Of String, Decimal)(StringComparer.OrdinalIgnoreCase)
+            For Each p As DataRow In ds.Tables(2).Rows
+                Dim ps As String = Convert.ToString(p("pch_pack_size")).Trim()
+                If Not packs.Contains(ps) Then packs.Add(ps)
+                price(ps) = Math.Round(Convert.ToDecimal(p("pch_total")), 2, MidpointRounding.AwayFromZero)          ' Modified by MUKESH BHAGAT 17-Dec-2026: the 2dp pack total, as the page script shows it (delivered = round(pack total, 2) + freight)
+            Next
+            Dim depots As New List(Of String)()
+            Dim label As New Dictionary(Of String, String)(StringComparer.Ordinal)
+            Dim freight As New Dictionary(Of String, Decimal)(StringComparer.OrdinalIgnoreCase)
+            For Each r As DataRow In fr.Rows
+                Dim c As String = Convert.ToString(r("depot_code")).Trim()
+                If Not depots.Contains(c) Then depots.Add(c)
+                label(c) = c & " - " & Convert.ToString(r("depot_name")).Trim() & "|" & If(fr.Columns.Contains("depot_state"), Convert.ToString(r("depot_state")).Trim(), "")
+                freight(c & "|" & Convert.ToString(r("pack_size")).Trim()) = Convert.ToDecimal(r("freight_amt"))
+            Next
+            depots.Sort(StringComparer.Ordinal)
+            Dim td As String = "style='border:1px solid #999;padding:4px 8px;'"
+            Dim sb As New StringBuilder()
+            sb.Append("<b>Location-wise freight</b> <span style='font-size:12px;color:#555;'>(&#8377; per kg; delivered price per kg = the pack's price per kg + the depot's freight)</span>")
+            sb.Append("<table style='border-collapse:collapse;font-family:Segoe UI,Arial;font-size:13px;'>")
+            sb.Append("<tr style='background:#375973;color:#fff;'><th " & td & " rowspan='2'>Depot</th><th " & td & " rowspan='2'>State</th>")
+            For Each ps As String In packs
+                sb.Append("<th " & td & " colspan='2'>" & Server.HtmlEncode(ps) & " - price &#8377; " & price(ps).ToString("0.00", inv) & " / kg</th>")
+            Next
+            sb.Append("</tr><tr style='background:#375973;color:#fff;'>")
+            For Each ps As String In packs
+                sb.Append("<th " & td & ">Freight / kg</th><th " & td & ">Delivered / kg</th>")
+            Next
+            sb.Append("</tr>")
+            For Each c As String In depots
+                Dim lb() As String = label(c).Split("|"c)
+                sb.Append("<tr><td " & td & ">" & Server.HtmlEncode(lb(0)) & "</td><td " & td & ">" & Server.HtmlEncode(If(lb.Length > 1, lb(1), "")) & "</td>")
+                For Each ps As String In packs
+                    Dim f As Decimal = 0D
+                    If freight.TryGetValue(c & "|" & ps, f) Then
+                        sb.Append("<td " & td & " align='right'>" & f.ToString("0.00##", inv) & "</td><td " & td & " align='right'><b>" & Math.Round(price(ps) + f, 2, MidpointRounding.AwayFromZero).ToString("0.00", inv) & "</b></td>")
+                    Else
+                        sb.Append("<td " & td & " align='right'>-</td><td " & td & " align='right'>-</td>")
+                    End If
+                Next
+                sb.Append("</tr>")
+            Next
+            sb.Append("</table><br/>")
+            Return sb.ToString()
+        Catch
+            Return ""          ' the mail goes out without the table rather than not at all
+        End Try
+    End Function
+
+    ' ---- A4: HO MAIN renegotiation of an approved price ----
+    Private _renegoAccess As Nullable(Of Boolean)
+    ''' <summary>True when the logged-in user holds the "Formulation Renegotiation" form (opc_formulation_renego_access_vr1). Looked up once per request.</summary>
+    Private Function HasRenegoAccess() As Boolean
+        If Not Vr2() Then Return False
+        If Not _renegoAccess.HasValue Then
+            Try
+                _renegoAccess = New OPC_VendorClass().HasFormulationRenegoAccess(Convert.ToString(userInfo.userIDEntity).Trim())
+            Catch
+                _renegoAccess = False
+            End Try
+        End If
+        Return _renegoAccess.Value
+    End Function
+
+    ''' <summary>Buttons and status text of the renegotiation for the loaded row.</summary>
+    Private Sub ShowRenegoState(ByVal status As String, ByVal releaseNo As Integer, ByVal isLatest As Boolean, ByVal sfId As Integer, ByVal openHere As Boolean)
+        Dim ho As Boolean = Vr2() AndAlso IsHoUser() AndAlso HasRenegoAccess()
+        Dim canOpen As Boolean = ho AndAlso status = "APPROVED" AndAlso releaseNo > 0 AndAlso isLatest AndAlso Convert.ToString(ViewState("SfIsActive")) = "Y" AndAlso Not RenegoMode()
+        btnRenegotiate.Visible = canOpen
+        pnlRenegoOpen.Visible = canOpen
+        Dim activeId As Integer = ParseInteger(Convert.ToString(ViewState("ActiveSfId")))
+        btnRenegoCancel.Visible = ho AndAlso RenegoMode() AndAlso activeId > 0 AndAlso (openHere OrElse (isLatest AndAlso (status = "PENDING_VENDOR" OrElse status = "PENDING" OrElse status = "PENDING_HO" OrElse status = "PENDING_MATERIAL")))      ' Modified by MUKESH BHAGAT 17-Dec-2026: also while a vendor counter-offer is pending (F02 cancel closes any pending revision)
+        Dim txt As String = ""
+        If RenegoMode() Then
+            If openHere Then
+                txt = "Price renegotiation OPEN - " & Convert.ToString(ViewState("RenegoInfo")) & " Edit the rates, write the negotiated price in the remarks and press 'Revise rate & send to vendor'."
+            ElseIf status = "PENDING_VENDOR" Then
+                txt = "Price renegotiation SENT TO THE VENDOR - waiting for the vendor's acceptance (mandatory, inside VMS). " & Convert.ToString(ViewState("RenegoInfo"))
+            ElseIf status = "PENDING" OrElse status = "PENDING_HO" OrElse status = "PENDING_MATERIAL" Then
+                txt = "Price renegotiation - the vendor answered with a counter-proposal. " & Convert.ToString(ViewState("RenegoInfo"))
+            ElseIf status = "APPROVED" Then
+                txt = "Price renegotiation was opened on this release - " & Convert.ToString(ViewState("RenegoInfo"))
+            End If
+        End If
+        pnlRenegoInfo.Visible = txt <> ""
+        lblRenegoInfo.Text = Server.HtmlEncode(txt)
+    End Sub
+
+    Protected Sub btnRenegoOpen_Click(sender As Object, e As EventArgs)
+        Dim sfId As Integer = ParseInteger(hdnId.Value)
+        If sfId <= 0 OrElse Not Vr2() OrElse Not IsHoUser() Then Exit Sub
+        CapturePackInputs()
+        If String.IsNullOrWhiteSpace(txtRenegoReason.Text) Then
+            BindPacks() : ReShowRenego() : RmActionPopup.ShowError(Me, "Enter the reason for the renegotiation.") : Exit Sub
+        End If
+        Dim eff As Nullable(Of Date) = Nothing
+        If txtRenegoEffective.Text.Trim() <> "" Then
+            Dim d As Date
+            If Not Date.TryParseExact(txtRenegoEffective.Text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, d) Then
+                BindPacks() : ReShowRenego() : RmActionPopup.ShowError(Me, "Enter a valid effective date.") : Exit Sub
+            End If
+            eff = d
+        End If
+        Dim msg As String = ""
+        Dim ok As Boolean = New OPC_VendorClass().RenegotiateSkuFormulation(sfId, userInfo.userIDEntity, txtRenegoReason.Text, eff, False, msg)
+        If ok Then
+            RmActionPopup.ShowSuccess(Me, msg, "Product_Formulation.aspx?id=" & sfId)
+        Else
+            BindPacks() : ReShowRenego() : RmActionPopup.ShowError(Me, msg)
+        End If
+    End Sub
+
+    ' Modified by MUKESH BHAGAT 17-Dec-2026: after a failed validation the renegotiation box is shown again (the text boxes keep what was typed)
+    Private Sub ReShowRenego()
+        ScriptManager.RegisterStartupScript(Me, Me.GetType(), "pfReShowRenego", "if (typeof pfShowRenego === 'function') { pfShowRenego(); }", True)
+    End Sub
+
+    Protected Sub btnRenegoCancel_Click(sender As Object, e As EventArgs)
+        Dim activeId As Integer = ParseInteger(Convert.ToString(ViewState("ActiveSfId")))
+        If activeId <= 0 OrElse Not Vr2() OrElse Not IsHoUser() Then Exit Sub
+        Dim msg As String = ""
+        Dim ok As Boolean = New OPC_VendorClass().RenegotiateSkuFormulation(activeId, userInfo.userIDEntity, "", Nothing, True, msg)
+        If ok Then
+            RmActionPopup.ShowSuccess(Me, msg, "Product_Formulation.aspx?id=" & activeId)
+        Else
+            CapturePackInputs() : BindPacks() : RmActionPopup.ShowError(Me, msg)
+        End If
+    End Sub
+#End Region
+
 #Region "helpers"
     ''' <summary>Text shown on ExceptionPage for an unexpected error. The full exception (with stack trace) is shown ONLY while the
     ''' site runs with &lt;compilation debug="true"&gt; (development / UAT); on production (debug="false") users get the generic
     ''' message and nothing about the code or the database leaks to the screen. (26-10-2026)</summary>
     Private Shared Function ErrorText(ByVal ex As Exception) As String
-        If HttpContext.Current IsNot Nothing AndAlso HttpContext.Current.IsDebuggingEnabled Then Return ex.ToString()
+        'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - the exception is never shown on screen, not even with
+        'debug="true"; it is written to App_Data\Logs and the user always gets the generic message.
+        ErrorLog.Write(ex, "Product_Formulation")
         Return Constant.ErrorMessages.GeneralError
     End Function
 
