@@ -526,7 +526,9 @@ Partial Class IndentDepotLinking
 
     ''' <summary>Generic text for users; the technical detail only when the site runs with compilation debug="true".</summary>
     Private Sub ShowProblem(ByVal text As String, ByVal ex As Exception)
-        If HttpContext.Current IsNot Nothing AndAlso HttpContext.Current.IsDebuggingEnabled Then text &= " [" & ex.Message & "]"
+        'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - never add ex.Message to the popup (UAT runs debug="true"); log it instead
+        'If HttpContext.Current IsNot Nothing AndAlso HttpContext.Current.IsDebuggingEnabled Then text &= " [" & ex.Message & "]"
+        ErrorLog.Write(ex, "IndentDepotLinking.ShowProblem")
         RmActionPopup.Show(Me, text, False)
     End Sub
 End Class

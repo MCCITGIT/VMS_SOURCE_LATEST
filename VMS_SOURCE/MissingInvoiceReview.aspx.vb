@@ -127,9 +127,11 @@ Partial Class MissingInvoiceReview
 
     Private Function FailText(ByVal prefix As String, ByVal ex As Exception) As String
         Dim t As String = prefix & " Nothing was changed - please try again. If it keeps happening, contact support."
-        If HttpContext.Current IsNot Nothing AndAlso HttpContext.Current.IsDebuggingEnabled AndAlso ex IsNot Nothing Then
-            t &= " [" & ex.GetType().Name & ": " & ex.Message & "]"
-        End If
+        'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - never add the exception text to the message (UAT runs debug="true"); log it instead
+        'If HttpContext.Current IsNot Nothing AndAlso HttpContext.Current.IsDebuggingEnabled AndAlso ex IsNot Nothing Then
+        '    t &= " [" & ex.GetType().Name & ": " & ex.Message & "]"
+        'End If
+        If ex IsNot Nothing Then ErrorLog.Write(ex, "MissingInvoiceReview.FailText: " & prefix)
         Return t
     End Function
 End Class

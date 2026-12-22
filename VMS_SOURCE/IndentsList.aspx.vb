@@ -543,7 +543,9 @@ Partial Class IndentsList
             Catch ex As Exception
 
                 sqlTrans.Rollback()
-                Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+                ErrorLog.Write(ex, "IndentsList.btnSubmit_Click")
+                Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
                 HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
 
             Finally
@@ -616,7 +618,9 @@ Partial Class IndentsList
             Catch ex As Exception
 
                 sqlTrans.Rollback()
-                Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+                ErrorLog.Write(ex, "IndentsList.btnSubmit_Click")
+                Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
                 HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
 
             Finally
@@ -901,7 +905,9 @@ Partial Class IndentsList
             End If
         Catch ex As Exception
             Dim returnUrl As String = "~/XP_ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.Message)
+            ErrorLog.Write(ex, "IndentsList.gvIndentList_RowCommand")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect(returnUrl)
         End Try
     End Sub
@@ -1037,7 +1043,9 @@ Partial Class IndentsList
         Catch ex As Exception
 
             sqlTrans.Rollback()
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "IndentsList.InvoiceRequestMailStatusUpdate")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
 
         Finally
