@@ -454,7 +454,9 @@ Partial Class VendorStockList
 
                 'lblErrMsg.Text = String.Format("Error: {0}", ex.Message)
 
-                Response.Write(ex.Message & "<br>" & ex.StackTrace)
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception on the server, show only a generic message.
+                ErrorLog.Write(ex, "VendorStockList.ExportToExcel")
+                Response.Write(ErrorLog.GenericMessage)
 
                 'Dim returnUrl As String = "~/ExceptionPage.aspx"
 
@@ -718,7 +720,9 @@ Partial Class VendorStockList
 
                 'lblErrMsg.Text = String.Format("Error: {0}", ex.Message)
 
-                Response.Write(ex.Message & "<br>" & ex.StackTrace)
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception on the server, show only a generic message.
+                ErrorLog.Write(ex, "VendorStockList.ExportToExcelBatchWise")
+                Response.Write(ErrorLog.GenericMessage)
 
                 'Dim returnUrl As String = "~/ExceptionPage.aspx"
 

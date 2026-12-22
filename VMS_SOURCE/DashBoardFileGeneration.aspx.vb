@@ -74,7 +74,9 @@ Partial Class DashBoardFileGeneration
             End If
         Catch ex As Exception
             sqlTrans.Rollback()
-            lblMsg.Text = "<br/>File Generated Failed<br/>Error: " + ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was "Error: " + ex.Message)
+            ErrorLog.Write(ex, "DashBoardFileGeneration.Button1_Click")
+            lblMsg.Text = "<br/>File Generated Failed<br/>" & ErrorLog.GenericMessage
 
         End Try
 

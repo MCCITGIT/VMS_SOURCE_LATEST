@@ -364,6 +364,23 @@
                 width: 100% !important;
             }
 
+        /* 21-12-2026: numbered steps of the HO formulation entry */
+        .pf-step { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; font-weight: 700; color: #1c3d5a; font-size: 14px; }
+        .pf-step .pf-muted { font-weight: 400; }
+        .pf-step-no { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: #1c6ea4; color: #fff; align-items: center; justify-content: center; font-size: 12px; flex: 0 0 22px; }
+        .pf-vp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 6px 30px; }
+        .pf-vp-bar input { max-width: 280px; }
+        .pf-vp-bar .pf-btn { text-decoration: none; cursor: pointer; }
+        .pf-vp-count { margin-left: auto; font-size: 13px; color: #1c3d5a; }
+        .pf-vp-list { margin-left: 30px; max-height: 210px; overflow-y: auto; border: 1px solid #d6dde5; border-radius: 6px; padding: 6px 10px; background: #fff; }
+        .pf-vp-list table { width: 100%; }
+        .pf-vp-list td { padding: 2px 6px; font-size: 13px; }
+        .pf-vp-list td label { margin: 0 0 0 4px; font-weight: 400; cursor: pointer; }
+        .pf-ready { margin: 10px 0 0 30px; padding: 8px 12px; border-radius: 6px; background: #f4f7fa; border: 1px solid #d6dde5; font-size: 13px; }
+        .pf-ready span { margin-right: 18px; white-space: nowrap; }
+        .pf-ready .ok { color: #1b7a3d; font-weight: 600; }
+        .pf-ready .todo { color: #a15c00; font-weight: 600; }
+
         .pf-mode-note {
             margin: 0 0 8px;
             padding: 6px 10px;
@@ -898,6 +915,20 @@
         .rm-module .pf .pf-pack-table td.pf-lastc { color: #3d4b57; font-size: 12.5px; font-weight: 600; }
         .rm-module .pf .pf-pack-table tfoot tr:last-child td.pf-lastc { color: var(--pf-theme); font-size: 13px; font-weight: 700; padding-top: 6px; padding-bottom: 6px; }
         .pf-pack-table td.pf-lastc .pf-muted { font-size: 12.5px; color: inherit; }
+        .pf-depot { margin: 12px 0; padding: 8px 10px; border: 1px solid #cfd8e3; border-radius: 6px; background: #f4f6f8; font-size: 12px; }
+        .pf-depot summary { cursor: pointer; font-weight: 600; }
+        .pf-depot-table { margin-top: 6px; background: #fff; }
+        /* 17-12-2026 MUKESH BHAGAT: depot multi-select after Shade + depot x pack freight input grid */
+        .pf-fixed-block .pf-fixed-depots { grid-column: span 2; }
+        .pf .select2-container--default .select2-selection--multiple { min-height: 30px; border: 1px solid #c4c4c4; border-radius: 4px; font-size: 12px; }
+        .pf .select2-container--default .select2-selection--multiple .select2-selection__choice { margin-top: 3px; font-size: 11.5px; }
+        .pf-depot-table th, .pf-depot-table td { vertical-align: top; }
+        .pf-depot-table td.pf-dep-cell { min-width: 110px; }
+        .pf-depot-table input.pf-dep-in { width: 100%; text-align: right; }
+        .pf-dep-deliv { display: block; font-size: 11px; color: #375973; font-weight: 600; white-space: nowrap; margin-top: 2px; }
+        .pf-dep-val { display: block; text-align: right; }
+        .pf-matsel input { width: 16px; height: 16px; cursor: pointer; }
+        .pf-matsel-bar { margin-bottom: 6px; }
         .pf-last-pack { margin: 0 0 10px; padding: 8px 10px; border: 1px solid #cfd8e3; border-radius: 6px; background: #f4f6f8; font-size: 12px; overflow-x: auto; }
         .pf-last-pack table { width: 100%; margin-top: 4px; border-collapse: collapse; background: #fff; }
         .pf-last-pack th, .pf-last-pack td { padding: 3px 8px; border: 1px solid #dde3ea; text-align: left; }
@@ -947,6 +978,17 @@
     <script type="text/javascript" src="Scripts/FunctionValidator.js"></script>
     <script type="text/javascript" src="Scripts/ValidateFormulationMstr.js?time=<%= DateTime.Now.ToString("yyyy.MM.dd-HH.mm.ss.fff") %>"></script>
     <script type="text/javascript">
+        /* Modified by MUKESH BHAGAT 18-Dec-2026: newer Edge / Chrome report fractional positions (e.g. y = 722.25). The Ajax Control Toolkit
+           autocomplete then fails with "Sys.ArgumentOutOfRangeException: Value must be an integer" and the suggestion list never opens
+           (raw material / product search). Round the position the toolkit asks for. */
+        (function () {
+            if (!window.Sys || !Sys.UI || !Sys.UI.Point || Sys.UI.Point.__pfRounded) { return; }
+            var Old = Sys.UI.Point;
+            var P = function (x, y) { this.x = Math.round(x); this.y = Math.round(y); };
+            P.prototype = Old.prototype;
+            P.__pfRounded = true;
+            Sys.UI.Point = P;
+        })();
         /* ---------- product / raw material autocomplete (same as pre-redesign page) ---------- */
         function setProductSearchState(isLocked) {
             var txtProduct = document.getElementById('txtProductSearch');
@@ -1057,6 +1099,8 @@
 
             /* 02-11-2026: HO standard formulation mode (HO, new page): raw materials + percentage only, no vendor / supplier / price */
             var PF_STD = <%= IsStdMode().ToString().ToLowerInvariant() %>;
+            /* Modified by MUKESH BHAGAT 18-Dec-2026: true where a ticked pack with no entry is skipped on Submit (same rule as PackSkipActive in the code-behind) */
+            var PF_SKIP = <%= PackSkipActive().ToString().ToLowerInvariant() %>;
 
             function validateAddStdRow() {
                 var hasError = false;
@@ -1081,6 +1125,40 @@
                 return rmConfirmPostback('btnAdd', 'add');
             }
 
+            /* 21-12-2026: vendor picker of the HO formulation entry */
+            function pfVenBoxes() { return document.querySelectorAll('#cblStdVendors input[type=checkbox]'); }
+            function pfStdVen(on) {
+                var c = pfVenBoxes();
+                for (var i = 0; i < c.length; i++) { var td = c[i].closest('td'); if (!on || !td || td.style.display !== 'none') c[i].checked = on; }
+                pfStdReady();
+                return false;
+            }
+            function pfStdVenFilter() {
+                var q = ((document.getElementById('pfStdVenFind') || {}).value || '').trim().toLowerCase(), c = pfVenBoxes();
+                for (var i = 0; i < c.length; i++) {
+                    var td = c[i].closest('td'); if (!td) continue;
+                    td.style.display = (q === '' || td.innerText.toLowerCase().indexOf(q) >= 0) ? '' : 'none';
+                }
+                var h = document.getElementById('pfVenAllHint'); if (h) h.innerText = q === '' ? '' : ' (shown)';
+            }
+            function pfStdReady() {
+                var box = document.getElementById('pfStdReady'); if (!box) return;
+                var c = pfVenBoxes(), n = 0, i; for (i = 0; i < c.length; i++) if (c[i].checked) n++;
+                var t = document.getElementById('pfStdVenTotal'); if (t) t.innerText = c.length;
+                var cn = document.getElementById('pfStdVenCount'); if (cn) cn.innerText = n;
+                var hp = document.getElementById('hdnProductCode'), prodOk = !!(hp && (hp.value || '').trim() !== '') && document.getElementById('ddlBrand').value !== '';
+                var sh = document.getElementById('ddlShade'); var shOk = !(sh && sh.options.length > 1 && sh.value === '');
+                var rows = 0, tot = 0; try { rows = pfGridRows().length; tot = getVendorRawMatGridRatioTotal(); } catch (e) { }
+                var p100 = Math.round(tot * 100) / 100;
+                function item(ok, okTxt, todoTxt) { return '<span class="' + (ok ? 'ok' : 'todo') + '">' + (ok ? '&#10003; ' + okTxt : '&#9675; ' + todoTxt) + '</span>'; }
+                var html = item(prodOk && shOk, 'Product picked', 'Pick brand, product and shade (step 1)') +
+                    item(rows > 0 && p100 === 100, rows + ' raw material(s), total 100 %', rows === 0 ? 'Add the raw materials (step 3)' : 'Total is ' + p100 + ' % - it must be 100 % (step 3)') +
+                    item(n > 0, n + ' vendor(s) selected', 'Tick at least one vendor (step 4)');
+                if (box.getAttribute('data-h') !== html) { box.setAttribute('data-h', html); box.innerHTML = html; }
+                var b = document.getElementById('btnSaveStd'); if (b && n > 0) b.value = 'Save for ' + n + ' vendor' + (n === 1 ? '' : 's');
+            }
+            setInterval(pfStdReady, 700); document.addEventListener('change', function (e) { if (e.target && e.target.type === 'checkbox') pfStdReady(); });          /* the box does not exist yet when this script runs: pfStdReady returns when it is missing */
+
             function validateStdSave() {
                 var hasError = false;
                 clearFormulationValidation();
@@ -1097,7 +1175,10 @@
                 if (rows.length === 0) { setGridFieldError('Please add at least one raw material.'); hasError = true; }
                 else if (bad) { setGridFieldError('Every raw material needs a percentage greater than 0.'); hasError = true; }
                 else if (getVendorRawMatGridRatioTotal() !== 100) { setGridFieldError('Total percentage should be equal 100%.'); hasError = true; }
-                if (hasError) { scrollToFirstInvalidField(); return false; }
+                var vb = pfVenBoxes(), vn = 0; for (var vi = 0; vi < vb.length; vi++) if (vb[vi].checked) vn++;
+                var vv = document.getElementById('valStdVendors'); if (vv) vv.innerText = '';
+                if (vb.length > 0 && vn === 0) { if (vv) vv.innerText = 'Please tick at least one vendor.'; hasError = true; }
+                if (hasError) { scrollToFirstInvalidField(); if (vv && vv.innerText) { vv.scrollIntoView({ block: 'center' }); } return false; }
                 return rmConfirmPostback('btnSaveStd', 'submit');
             }
 
@@ -1150,6 +1231,8 @@
                 if (map[name + '##proc'] === undefined) { return; }       // pack size that was not in the approved release
                 pfMarkBox(pack.querySelector('input.pf-proc-in'), map[name + '##proc'], false);
                 pfMarkBox(pack.querySelector('input.pf-margin-in'), map[name + '##margin'], false);
+                pfMarkBox(pack.querySelector('input.pf-disc-in'), map[name + '##disc'], false);
+                pfMarkBox(pack.querySelector('input.pf-frt-in'), map[name + '##frt'], false);
                 pack.querySelectorAll('tr.pf-line').forEach(function (tr) {
                     var line = (tr.querySelector('input.pf-name').value || '').trim().toLowerCase(), old = map[name + '||' + line];
                     pfMarkBox(tr.querySelector('input.pf-amt'), old, line !== '' && old === undefined);
@@ -1168,6 +1251,20 @@
                 var marginExact = base * pct / 100, marginAmt = Math.round(marginExact * 100) / 100;
                 var freight = content > 0 ? c.frt : 0;
                 var total = Math.round((base + marginExact - c.disc + freight) * 100) / 100;
+                /* 17-12-2026 (FORMULATION_VR2): no margin; per-pack Discount (deducted) and Freight Cost (added), Rs per kg.
+                   total = base - discount + freight - identical to opc_sku_formulation_save_vr2 and the mail. The old formula above runs only when the pack has no discount box (switch N). */
+                var discIn = pack.querySelector('input.pf-disc-in'), frtIn = pack.querySelector('input.pf-frt-in');
+                if (discIn) {
+                    /* 17-12-2026 (depot freight addendum): the per-pack Freight Cost box is gone - freight is entered per depot x pack in "Location-wise freight".
+                       total = base - discount (pch_freight_amt is saved as 0).
+                    var disc = pfNum(discIn), frt = content > 0 ? pfNum(frtIn) : 0;
+                    total = Math.round((base - disc + frt) * 100) / 100; */
+                    var disc = pfNum(discIn), frt = 0;
+                    total = Math.round((base - disc) * 100) / 100;
+                    marginAmt = 0; freight = frt;
+                    pack.setAttribute('data-base', base.toFixed(4));
+                    discIn.classList.toggle('field-invalid', Math.round(disc * 10000) / 10000 > Math.round(base * 10000) / 10000);
+                }
                 pack.querySelectorAll('.pf-discount-amt').forEach(function (s) { s.innerText = c.disc.toFixed(2); });
                 pack.querySelectorAll('.pf-skupack-amt').forEach(function (s) { s.innerText = skuPrice.toFixed(2); });
                 pack.querySelectorAll('.pf-material-pack').forEach(function (s) { s.innerText = material.toFixed(2); });
@@ -1176,9 +1273,188 @@
                 pack.querySelectorAll('.pf-freight-amt').forEach(function (s) { s.innerText = freight.toFixed(2); });
                 pack.querySelectorAll('.pf-pack-total').forEach(function (s) { s.innerText = 'Price \u20B9 ' + total.toFixed(2) + ' / kg'; });
                 pack.querySelectorAll('.pf-total-amt').forEach(function (s) { s.innerText = total.toFixed(2); });
+                pack.setAttribute('data-packfrt', (discIn ? freight : 0).toFixed(4));   /* 17-12-2026 QA fix: the depot table must not count the pack's own freight twice */
             }
             function pfRecalc(el) {       // any amount / common charge changed: every pack is recalculated (cheap, and the common values affect all of them)
                 document.querySelectorAll('.pf-pack').forEach(pfRecalcPack);
+                pfRecalcDepot();
+            }
+            /* 17-12-2026 (A3, read-only table) - replaced by the depot x pack freight INPUT grid below (pfDepotRecalc); kept for history:
+            function pfRecalcDepot() {
+                document.querySelectorAll('.pf-depcell').forEach(function (cell) {
+                    var name = (cell.getAttribute('data-pack') || '').trim().toLowerCase(), tr = cell.closest('tr'), frt = parseFloat(tr ? tr.getAttribute('data-frt') : '0') || 0, tot = null;
+                    document.querySelectorAll('.pf-pack').forEach(function (p) { if ((p.getAttribute('data-name') || '').trim().toLowerCase() === name) { var t = p.querySelector('.pf-total-amt'); tot = t ? parseFloat(t.innerText) - (parseFloat(p.getAttribute('data-packfrt')) || 0) : null; } });
+                    cell.innerText = tot === null || isNaN(tot) ? '-' : (Math.round((tot + frt) * 100) / 100).toFixed(2);
+                });
+            } */
+            function pfRecalcDepot() { pfDepotRecalc(); }
+
+            /* ---------- 17-12-2026 MUKESH BHAGAT: depot-wise freight (Rs per kg) per pack size ----------
+               Depots are picked in #pfDepotSel (select2, after Shade); the grid below is built here: rows = selected depots, columns = ticked pack sizes.
+               State lives in the hidden field hdnDepotFreight = {"d":[depot codes],"c":{"CODE|pack lower":"1.2500"}} so typed values survive postbacks,
+               ticking / un-ticking a pack and adding / removing a depot. Delivered price per kg = pack price per kg (base - discount) + the depot's freight.
+               window.PF_DEPOT = { on, edit, list:[{c,n,s,f}], la:{"CODE|pack lower":"1.2500"}, hasLa } is written by the server. */
+            function pfDepD() { var D = window.PF_DEPOT; return D && D.on ? D : null; }
+            function pfDepState() {
+                var s = { d: [], c: {} }, h = document.getElementById('hdnDepotFreight');
+                try { if (h && h.value) { var o = JSON.parse(h.value); if (o && o.d) { s.d = o.d; } if (o && o.c) { s.c = o.c; } } } catch (e) { }
+                return s;
+            }
+            function pfDepSave(s) { var h = document.getElementById('hdnDepotFreight'); if (h) { h.value = JSON.stringify(s); } }
+            function pfDepFmt4(v) { v = (v === undefined || v === null ? '' : String(v)).trim(); if (v === '') { return ''; } var n = parseFloat(v); return isNaN(n) ? '?' : n.toFixed(4); }
+            function pfDepShow(v) {      // 2 to 4 decimals as typed
+                var n = parseFloat(v); if (isNaN(n)) { return ''; }
+                var dp = (String(n).split('.')[1] || '').length; return n.toFixed(Math.min(4, Math.max(2, dp)));
+            }
+            function pfDepEsc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+            function pfDepPacks() {
+                var a = [];
+                document.querySelectorAll('.pf-pack').forEach(function (p) { var n = (p.getAttribute('data-name') || '').trim(); if (n !== '') { a.push({ name: n, key: n.toLowerCase() }); } });
+                return a;
+            }
+            function pfDepotRender() {
+                var D = pfDepD(), box = document.getElementById('pfDepotGrid'); if (!D || !box) { return; }
+                var st = pfDepState(), packs = pfDepPacks(), rows = [], i;
+                D.list.forEach(function (x) { if (st.d.indexOf(x.c) >= 0) { rows.push(x); } });
+                if (rows.length === 0) { box.innerHTML = '<p class="pf-muted" style="margin:6px 0;">' + (D.edit ? 'Select the depots above (after Shade); their freight is entered here for every pack size.' : 'No depot freight has been entered for this formulation.') + '</p>'; return; }
+                if (packs.length === 0) { box.innerHTML = '<p class="pf-muted" style="margin:6px 0;">Tick the pack sizes in Packaging cost: the freight is entered here for every depot and pack size.</p>'; return; }
+                var changed = false, h = '<div class="pf-table-wrap"><table class="pf-table pf-depot-table"><thead><tr><th>Depot</th><th>State</th>';
+                packs.forEach(function (p) { h += '<th class="pf-right">' + pfDepEsc(p.name) + ' <span class="pf-muted" style="color:inherit;font-weight:400;">&#8377; per kg</span></th>'; });
+                h += '</tr></thead><tbody>';
+                rows.forEach(function (x) {
+                    h += '<tr><td>' + pfDepEsc(x.c + ' - ' + x.n) + '</td><td>' + pfDepEsc(x.s || '') + '</td>';
+                    packs.forEach(function (p) {
+                        var k = x.c + '|' + p.key;
+                        if (D.edit && !(k in st.c)) { st.c[k] = (x.f === null || x.f === undefined || x.f === '') ? '' : pfDepShow(x.f); changed = true; }      // new depot: its default freight (unit_depot_freight_dtls), editable
+                        var v = (k in st.c) ? String(st.c[k]) : '';
+                        h += '<td class="pf-dep-cell" data-k="' + pfDepEsc(k) + '" data-v="' + pfDepEsc(v) + '">';
+                        h += D.edit ? '<input type="text" class="pf-num pf-dep-in" maxlength="10" inputmode="decimal" autocomplete="off" placeholder="0.00" value="' + pfDepEsc(v) + '" />'
+                                    : '<span class="pf-dep-val">' + (v === '' ? '-' : pfDepEsc(pfDepShow(v))) + '</span>';
+                        h += '<span class="pf-chg-note"></span><span class="pf-dep-deliv">-</span></td>';
+                    });
+                    h += '</tr>';
+                });
+                h += '</tbody></table></div>';
+                box.innerHTML = h;
+                if (changed) { pfDepSave(st); }
+                pfDepotRecalc();
+            }
+            /* delivered price per cell (live) + "was" marker against the last approved release */
+            function pfDepotRecalc() {
+                var D = pfDepD(), box = document.getElementById('pfDepotGrid'); if (!D || !box) { return; }
+                var totals = {};
+                document.querySelectorAll('.pf-pack').forEach(function (p) { var t = p.querySelector('.pf-total-amt'); totals[(p.getAttribute('data-name') || '').trim().toLowerCase()] = t ? parseFloat(t.innerText) : NaN; });
+                box.querySelectorAll('td.pf-dep-cell').forEach(function (td) {
+                    var k = td.getAttribute('data-k'), pack = k.substring(k.indexOf('|') + 1), inp = td.querySelector('input'), v = inp ? inp.value : td.getAttribute('data-v');
+                    var n = parseFloat(v), tot = totals[pack], dl = td.querySelector('.pf-dep-deliv'), note = td.querySelector('.pf-chg-note');
+                    dl.innerText = (isNaN(n) || isNaN(tot) || n < 0) ? '-' : 'Delivered ₹ ' + (Math.round((tot + n) * 100 + 1e-7) / 100).toFixed(2);
+                    var up = false, down = false, txt = '';
+                    if (!isNaN(n) && n >= 0 && D.hasLa) {
+                        if (D.la && (k in D.la)) {
+                            var old = parseFloat(D.la[k]), diff = Math.round((n - old) * 10000) / 10000;
+                            if (diff > 0) { up = true; } else if (diff < 0) { down = true; }
+                            if (up || down) { txt = (up ? '▲' : '▼') + ' was ' + pfDepShow(old); }
+                        } else { up = true; txt = 'New'; }
+                    }
+                    if (inp) { inp.classList.toggle('pf-chg-up', up); inp.classList.toggle('pf-chg-down', down); }
+                    note.className = 'pf-chg-note' + (up ? ' up' : down ? ' down' : '');
+                    note.innerText = txt;
+                });
+            }
+            function pfDepotPicked() {
+                var sel = document.getElementById('pfDepotSel'), st = pfDepState(), d = [];
+                if (!sel) { return; }
+                for (var i = 0; i < sel.options.length; i++) { if (sel.options[i].selected) { d.push(sel.options[i].value); } }
+                st.d = d; pfDepSave(st);
+                var v = document.getElementById('valDepot'); if (v) { v.innerText = ''; }
+                pfDepotRender();
+            }
+            function pfDepotInit() {
+                var D = pfDepD(), box = document.getElementById('pfDepotGrid'), sel = document.getElementById('pfDepotSel'); if (!D || !box) { return; }
+                if (sel) { if (window.jQuery) { window.jQuery(sel).on('change', pfDepotPicked); } else { sel.addEventListener('change', pfDepotPicked); } }
+                box.addEventListener('input', function (e) {
+                    var t = e.target; if (!t || !t.classList.contains('pf-dep-in')) { return; }
+                    var v = (t.value || '').replace(/[^0-9.]/g, ''), p = v.indexOf('.');
+                    if (p >= 0) { v = v.substring(0, p + 1) + v.substring(p + 1).replace(/\./g, '').substring(0, 4); }
+                    if (v !== t.value) { t.value = v; }
+                    var st = pfDepState(); st.c[t.parentNode.getAttribute('data-k')] = v; pfDepSave(st);
+                    t.classList.remove('field-invalid'); pfDepotRecalc();
+                });
+                box.addEventListener('focusout', function (e) {
+                    var t = e.target; if (!t || !t.classList.contains('pf-dep-in')) { return; }
+                    var v = (t.value || '').trim(); if (v === '') { return; }
+                    var f = pfDepShow(v); if (f !== '' && f !== t.value) { t.value = f; var st = pfDepState(); st.c[t.parentNode.getAttribute('data-k')] = f; pfDepSave(st); pfDepotRecalc(); }
+                });
+                pfDepotRender();
+            }
+            /* Modified by MUKESH BHAGAT 18-Dec-2026: a pack is ENTERED when a material line amount, processing fee, discount or the freight of any selected depot for that pack is above 0
+               (same rule as PackEntered in the code-behind). Where PF_SKIP is false every pack counts. A pending 'new line' box that was not added with Add is ignored, as on the server. */
+            function pfPackEntered(pack) {
+                if (!PF_SKIP) { return true; }
+                var pos = function (el) { var n = el ? parseFloat((el.value || '').toString().replace(/[^0-9.\-]/g, '')) : 0; return !isNaN(n) && n > 0; };
+                if (pos(pack.querySelector('input.pf-proc-in')) || pos(pack.querySelector('input.pf-disc-in'))) { return true; }
+                var any = false;
+                pack.querySelectorAll('tr.pf-line input.pf-amt').forEach(function (i) { if (pos(i)) { any = true; } });
+                if (any) { return true; }
+                var D = pfDepD();
+                if (D) {
+                    var st = pfDepState(), key = (pack.getAttribute('data-name') || '').trim().toLowerCase();
+                    st.d.forEach(function (c) { var v = parseFloat(st.c[c + '|' + key]); if (!isNaN(v) && v > 0) { any = true; } });
+                }
+                return any;
+            }
+            function pfEnteredPacks() { var a = []; document.querySelectorAll('.pf-pack').forEach(function (p) { if (pfPackEntered(p)) { a.push(p); } }); return a; }
+            function pfEnteredPackKeys() { var o = {}; pfEnteredPacks().forEach(function (p) { o[(p.getAttribute('data-name') || '').trim().toLowerCase()] = true; }); return o; }
+            /* every selected depot needs a freight (0 or more, up to 4 decimals) for every ticked pack size */
+            function pfDepotValidate() {
+                var D = pfDepD(), box = document.getElementById('pfDepotGrid'); if (!D || !D.edit || !box) { return true; }
+                var bad = null, n = 0, live = pfEnteredPackKeys();      /* 18-12-2026: packs with no entry are skipped on save - their cells are not checked */
+                box.querySelectorAll('input.pf-dep-in').forEach(function (i) {
+                    i.classList.remove('field-invalid');
+                    var kk = i.parentNode.getAttribute('data-k') || ''; if (!live[kk.substring(kk.indexOf('|') + 1)]) { return; }
+                    var v = (i.value || '').trim(), x = parseFloat(v);
+                    if (v === '' || isNaN(x) || x < 0 || x > 99999.9999) { i.classList.add('field-invalid'); n++; if (!bad) { bad = i; } }
+                });
+                if (bad) {
+                    bad.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    rmFailValidation('Location-wise freight: enter the freight (₹ per kg, 0 or more) for every selected depot and pack size. ' + n + ' box(es) are empty or wrong - marked in red.');
+                    return false;
+                }
+                return true;
+            }
+            /* canonical text of the depot freight - same as DepotSnapshot() in the code-behind */
+            function pfDepotSnapshot() {
+                var D = pfDepD(); if (!D) { return ''; }
+                var st = pfDepState(), codes = [], s = 'Z', live = pfEnteredPackKeys(), packs = pfDepPacks().filter(function (p) { return !!live[p.key]; });      /* 18-12-2026: entered packs only */
+                st.d.forEach(function (c) { if (codes.indexOf(c) < 0) { codes.push(c); } });
+                codes.sort();
+                codes.forEach(function (c) { packs.forEach(function (p) { s += c + '|' + p.name + '|' + pfDepFmt4(st.c[c + '|' + p.key]) + ';'; }); });
+                return s;
+            }
+            /* 17-12-2026 (A5): HO ticks the raw materials to send to the Material Dept */
+            function pfMatCount() {
+                var n = document.querySelectorAll('#gvVendorRawMat .pf-matsel input:checked').length;
+                document.querySelectorAll('.pf-matsel-count').forEach(function (s) { s.innerText = n; });
+                return n;
+            }
+            function pfMatAll(on) {
+                document.querySelectorAll('#gvVendorRawMat .pf-matsel input[type=checkbox]').forEach(function (c) { c.checked = on; });
+                pfMatCount();
+                return false;
+            }
+            /* 17-12-2026 (A4): HO MAIN opens a renegotiation of the approved price */
+            function pfShowRenego() {
+                var p = document.getElementById('pnlRenegoOpen');
+                if (p) { p.style.display = 'block'; p.scrollIntoView({ behavior: 'smooth', block: 'center' }); var r = document.getElementById('txtRenegoReason'); if (r) { r.focus(); } }
+                return false;
+            }
+            function pfRenegoCheck() {
+                var r = document.getElementById('txtRenegoReason'), v = document.getElementById('valRenego');
+                if (v) { v.innerText = ''; }
+                if (!r || (r.value || '').trim() === '') { if (v) { v.innerText = 'Enter the reason for the renegotiation.'; } if (r) { r.focus(); } return false; }
+                var e = document.getElementById('txtRenegoEffective');
+                if (e && e.value) { var t = new Date(); var today = t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); if (e.value < today) { if (v) { v.innerText = 'The effective date cannot be in the past.'; } return false; } }
+                return true;
             }
 
             function pfToggle(cb, key) {
@@ -1212,6 +1488,7 @@
             function validateAllPacks() {
                 var ok = true, firstBad = null;
                 document.querySelectorAll('.pf-pack').forEach(function (pack) {
+                    if (!pfPackEntered(pack)) { return; }      /* 18-12-2026: a pack with no entry is skipped on save - not validated */
                     pack.querySelectorAll('.field-invalid').forEach(function (e) { e.classList.remove('field-invalid'); });
                     var bad = false;
                     pack.querySelectorAll('tr.pf-line').forEach(function (tr) {
@@ -1223,6 +1500,19 @@
                     });
                     if (bad) { ok = false; if (!firstBad) { firstBad = pack; } }
                 });
+                /* 17-12-2026: discount must not exceed the price before discount (same rule as the procedure) */
+                var badDisc = null;
+                document.querySelectorAll('.pf-pack').forEach(function (pack) {
+                    if (!pfPackEntered(pack)) { return; }
+                    var d = pack.querySelector('input.pf-disc-in'); if (!d) { return; }
+                    var base = parseFloat(pack.getAttribute('data-base')) || 0;
+                    if (!badDisc && Math.round(pfNum(d) * 10000) / 10000 > Math.round(base * 10000) / 10000) { badDisc = d; }
+                });
+                if (badDisc) {
+                    badDisc.classList.add('field-invalid'); badDisc.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    rmFailValidation('Discount is more than the price of the pack.');
+                    return false;
+                }
                 var badMar = null;
                 document.querySelectorAll('.pf-pack input.pf-margin-in').forEach(function (m) { m.classList.remove('field-invalid'); if (!badMar && pfNum(m) > 100) { badMar = m; } });
                 if (badMar) {
@@ -1349,7 +1639,10 @@
                 var cd = document.getElementById('txtComDiscount');
                 s += 'L' + f2(pfLoss()) + 'S' + (supSnap ? (supSnap.value || '') : '') + 'F' + f2(cf ? cf.value : '') + 'D' + f2(cd ? cd.value : '') + '#';
                 document.querySelectorAll('.pf-pack').forEach(function (pack) {
-                    s += (pack.getAttribute('data-name') || '').trim() + '|' + f2((pack.querySelector('input.pf-proc-in') || {}).value) + '|' + f2('0') + '|' + f2((pack.querySelector('input.pf-margin-in') || {}).value) + '{';
+                    if (!pfPackEntered(pack)) { return; }      /* 18-12-2026: packs with no entry are not part of the snapshot (see PackRows in the code-behind) */
+                    s += (pack.getAttribute('data-name') || '').trim() + '|' + f2((pack.querySelector('input.pf-proc-in') || {}).value) + '|' + f2('0') + '|' + f2((pack.querySelector('input.pf-margin-in') || {}).value);
+                    if (pack.querySelector('input.pf-disc-in')) { s += '|' + f2(pack.querySelector('input.pf-disc-in').value) + '|' + f2((pack.querySelector('input.pf-frt-in') || {}).value); }      /* FORMULATION_VR2 (see BuildSnapshot) */
+                    s += '{';
                     pack.querySelectorAll('tr.pf-line').forEach(function (tr) {
                         var n = (tr.querySelector('input.pf-name').value || '').trim(), a = (tr.querySelector('input.pf-amt').value || '').trim();
                         if (n === '' && a === '') { return; }
@@ -1357,6 +1650,7 @@
                     });
                     s += '};';
                 });
+                s += pfDepotSnapshot();      /* 17-12-2026: depot freight is part of the snapshot (see DepotSnapshot in the code-behind) */
                 return s;
             }
 
@@ -1365,7 +1659,12 @@
                     rmFailValidation('Packaging cost is required: tick at least one pack size before submitting.');
                     return false;
                 }
+                if (pfEnteredPacks().length === 0) {      /* 18-12-2026: every ticked pack is empty */
+                    rmFailValidation('Enter the packaging cost of at least one pack size.');
+                    return false;
+                }
                 if (!validateAllPacks()) { return false; }
+                if (!pfDepotValidate()) { return false; }      /* 17-12-2026: depot x pack freight */
                 var snap = document.getElementById('hdnSnapshot').value;
                 if (snap !== '' && snap === buildSnapshot()) {
                     rmFailValidation('No changes to save - this formulation and packaging cost is identical to what is already recorded.');
@@ -1398,6 +1697,9 @@
             /* 04-12-2026: Send to Material Dept - pick the person first */
             function pfOpenMatPick() {
                 var m = document.getElementById('pfMatPickModal'); if (!m) { return false; }
+                /* 17-12-2026 (A5): with the selection column on the page at least one raw material must be ticked */
+                if (document.querySelector('.pf-matsel-bar') && pfMatCount() === 0) { rmFailValidation('Tick at least one raw material (column "Review by Material Dept") for the Material Dept to review.'); return false; }
+                pfMatCount();
                 document.getElementById('lblMatPickMsg').innerText = '';
                 m.style.display = 'block';
                 var d = document.getElementById('ddlMaterialPerson'); if (d) { d.focus(); }
@@ -1407,6 +1709,7 @@
             function pfMatPickCheck() {
                 var d = document.getElementById('ddlMaterialPerson');
                 if (!d || d.value === '') { document.getElementById('lblMatPickMsg').innerText = 'Please select the Material Dept person.'; return false; }
+                if (document.querySelector('.pf-matsel-bar') && pfMatCount() === 0) { document.getElementById('lblMatPickMsg').innerText = 'Tick at least one raw material in the grid.'; return false; }
                 return true;
             }
             function openNewRawMat() {
@@ -1451,7 +1754,9 @@
                     if (window.jQuery) { window.jQuery(db).on('change', onBrandChanged); } else { db.addEventListener('change', onBrandChanged); }
                 }
                 if (window.Sys && Sys.Application) { Sys.Application.add_load(setRawMatContext); }
+                pfDepotInit();      // 17-12-2026: depot x pack freight grid (built before the first recalculation, which fills the delivered prices)
                 if (document.querySelector('#gvVendorRawMat input.pf-row-rate')) { pfGridRecalc(); } else { pfRecalc(); }      // also fills the cost under every rate
+                pfMatCount();
             });
     </script>
 
@@ -1463,6 +1768,7 @@
                 <h5 style="margin: 0 0 4px;"><asp:Label ID="lblMatPickTitle" runat="server" Text="Send to Material Dept"></asp:Label></h5>
                 <p style="font-size: 12px; color: #666; margin: 0 0 10px;">Choose who in the Material Department should compare the rates. Only that person is mailed. If there is no reply you can send it again, to the same or another person.</p>
                 <asp:Label ID="lblMatPickPrev" runat="server" Style="display: block; font-size: 12px; color: #8a6d1f; margin-bottom: 8px;"></asp:Label>
+                <p style="font-size: 12px; margin: 0 0 8px;" id="pfMatPickCountLine">Raw materials selected for review: <b class="pf-matsel-count">0</b> <span class="pf-muted">(ticked in the grid; the Material Dept sees only these, raw material prices only - no packaging)</span></p>
                 <label class="pf-label">Material Dept person <span class="mandatory">*</span></label>
                 <asp:DropDownList ID="ddlMaterialPerson" runat="server" ClientIDMode="Static" CssClass="form-control"></asp:DropDownList>
                 <span id="lblMatPickMsg" class="dispatch-field-error"></span>
@@ -1515,6 +1821,8 @@
                 <asp:HiddenField ID="hdnSkuPrice" ClientIDMode="Static" runat="server" Value="0" />
                 <asp:HiddenField ID="hdnLossPct" ClientIDMode="Static" runat="server" Value="0" />
                 <asp:HiddenField ID="hdnOpenPack" ClientIDMode="Static" runat="server" />
+                <%-- 17-12-2026: depot freight state {"d":[codes],"c":{"CODE|pack":"value"}} - written by the page script, posted back with every request --%>
+                <asp:HiddenField ID="hdnDepotFreight" ClientIDMode="Static" runat="server" />
 
                 <!-- ================= 1. SKU formulation entry ================= -->
                 <div class="pf-section" id="pfSectionEntry" runat="server">
@@ -1525,6 +1833,7 @@
 
                     <%-- 02-11-2026 MUKESH BHAGAT: the data that is selected ONCE sits here on top; the grid below only carries the raw material lines
                          (many lines can be added), so nothing needs a horizontal scroll bar. The controls keep their old ids. --%>
+                    <div id="divStep1" runat="server" class="pf-step" visible="false"><span class="pf-step-no">1</span> Pick the product <span class="pf-muted">- Brand, Product and Shade</span></div>
                     <div class="pf-fixed-block">
                         <div id="divFxVendor" runat="server">
                             <label class="pf-label">Vendor <span class="mandatory">*</span></label>
@@ -1560,9 +1869,31 @@
                             <asp:DropDownList ID="ddlShade" runat="server" ClientIDMode="Static" CssClass="form-control" TabIndex="4" AutoPostBack="true" OnSelectedIndexChanged="ddlShade_SelectedIndexChanged"></asp:DropDownList>
                             <asp:Label ID="valShade" runat="server" ClientIDMode="Static" CssClass="dispatch-field-error"></asp:Label>
                         </div>
+                        <%-- 17-12-2026 MUKESH BHAGAT (depot freight): depots of this vendor, multi-select with search, right after Shade; the picked depots get their freight per pack size in "Location-wise freight" below.
+                             Not in HO standard mode, not for the Material Dept (the server hides this block). --%>
+                        <div id="divFxDepots" runat="server" class="pf-fixed-depots" visible="false">
+                            <label class="pf-label" for="pfDepotSel">Depots <span class="pf-muted">- pick the depots you deliver to; their freight is entered below</span></label>
+                            <asp:Literal ID="litDepotSelect" runat="server"></asp:Literal>
+                            <span id="valDepot" class="dispatch-field-error"></span>
+                            <%-- Modified by MUKESH BHAGAT 17-Dec-2026: freight is optional --%>
+                            <span class="pf-muted" style="display:block;font-size:11px;margin-top:2px;">Freight is optional: leave empty if you do not quote a delivered price; saving with no depot removes all saved depot freight.</span>
+                        </div>
                     </div>
                     <asp:Panel ID="pnlStdNote" runat="server" Visible="false" CssClass="pf-mode-note">
                         <asp:Label ID="lblStdNote" runat="server"></asp:Label>
+                    </asp:Panel>
+                    <%-- 17-12-2026 MUKESH BHAGAT (A1/A2): HO gives one vendor its own copy of the standard (different raw materials / percentages); the vendor then follows that copy, every other vendor the main one --%>
+                    <asp:Panel ID="pnlStdVendor" runat="server" CssClass="pf-mode-note" Style="display: block;">
+                        <%-- 21-12-2026: the single-vendor picker and the "Main formulation" choice are gone - HO ticks the vendors below (one, many or all) --%>
+                        <asp:DropDownList ID="ddlStdVendor" runat="server" ClientIDMode="Static" Visible="false"></asp:DropDownList>
+                        <asp:Button ID="btnStdVendorCopy" runat="server" ClientIDMode="Static" Visible="false" Text="Copy" CausesValidation="false" OnClick="btnStdVendorCopy_Click" />
+                        <asp:Button ID="btnStdVendorRemove" runat="server" ClientIDMode="Static" Visible="false" Text="Remove" CausesValidation="false" OnClick="btnStdVendorRemove_Click" />
+                        <div class="pf-step" style="margin-top: 0;"><span class="pf-step-no">2</span> Start from <span class="pf-muted">- optional</span></div>
+                        <div class="pf-muted" style="margin: 0 0 6px 30px;">Typing the raw materials yourself? Skip this step. To start from a formulation that already exists, pick it and press Load; then change it in step 3 if you need to. Nothing is stored until you save in step 4.</div>
+                        <div style="margin-left: 30px;">
+                            <asp:DropDownList ID="ddlStdCopyFrom" runat="server" ClientIDMode="Static" CssClass="form-control" Style="max-width: 420px; display: inline-block;"></asp:DropDownList>
+                            <asp:Button ID="btnStdCopyFrom" runat="server" ClientIDMode="Static" Text="Load" CssClass="pf-btn pf-btn-primary" CausesValidation="false" OnClick="btnStdCopyFrom_Click" />
+                        </div>
                     </asp:Panel>
 
                     <%-- 03-12-2026 MUKESH BHAGAT: Supplier moved beside the raw material list and made optional (the supplier the raw materials are bought from) --%>
@@ -1573,6 +1904,13 @@
                         </asp:DropDownList>
                         <asp:Label ID="valSupplier" runat="server" ClientIDMode="Static" CssClass="dispatch-field-error"></asp:Label>
                     </div>
+                    <%-- 17-12-2026 MUKESH BHAGAT (A5): HO ticks the raw materials whose prices the Material Dept must review --%>
+                    <asp:Panel ID="pnlMatSelBar" runat="server" CssClass="pf-mode-note pf-matsel-bar" Style="display: block;">
+                        <b>Material Dept review</b> - tick the raw materials (column "Review by Material Dept") whose prices must be reviewed, then press "Send to Material Dept".
+                        <a href="#" onclick="return pfMatAll(true);">Select all</a> | <a href="#" onclick="return pfMatAll(false);">Clear</a> -
+                        <b><span class="pf-matsel-count">0</span> raw material(s) selected</b>
+                    </asp:Panel>
+                    <div id="divStep3" runat="server" class="pf-step" visible="false"><span class="pf-step-no">3</span> Raw materials and percentages <span class="pf-muted">- add each raw material with its percentage; the total must be exactly 100 %</span></div>
                     <div class="pf-table-wrap">
                         <asp:GridView ID="gvVendorRawMat" ClientIDMode="Static" runat="server" AutoGenerateColumns="False" CssClass="pf-table pf-sku-table"
                             GridLines="None" ShowFooter="true" ShowHeaderWhenEmpty="true" EmptyDataText="">
@@ -1688,6 +2026,24 @@
                                     <ItemStyle CssClass="pf-c-mat pf-right" />
                                     <FooterStyle CssClass="pf-c-mat pf-center" />
                                 </asp:TemplateField>
+                                <%-- 17-12-2026 MUKESH BHAGAT (A5): visible for HO while the revision can be sent to the Material Dept --%>
+                                <asp:TemplateField HeaderText="Review by Material Dept" Visible="false">
+                                    <ItemTemplate>
+                                        <asp:CheckBox ID="chkMatSel" runat="server" CssClass="pf-matsel" onclick="pfMatCount();" />
+                                    </ItemTemplate>
+                                    <HeaderStyle CssClass="pf-c-act pf-center" />
+                                    <ItemStyle CssClass="pf-c-act pf-center" />
+                                    <FooterStyle CssClass="pf-c-act" />
+                                </asp:TemplateField>
+                                <%-- Modified by MUKESH BHAGAT 17-Dec-2026: read-only supplier name / contact / phone of the raw materials sent for review (never packaging) --%>
+                                <asp:TemplateField HeaderText="Supplier / phone" Visible="false">
+                                    <ItemTemplate>
+                                        <asp:Label ID="lblSupPhone" runat="server" CssClass="pf-sup-phone"></asp:Label>
+                                    </ItemTemplate>
+                                    <HeaderStyle CssClass="pf-c-sup" />
+                                    <ItemStyle CssClass="pf-c-sup" />
+                                    <FooterStyle CssClass="pf-c-sup" />
+                                </asp:TemplateField>
                                 <asp:TemplateField HeaderText="Action">
                                     <ItemTemplate>
                                         <asp:LinkButton ID="btnDeleteRow" runat="server" CommandName="DeleteRow" CommandArgument='<%# Container.DataItemIndex %>' CausesValidation="false"
@@ -1755,7 +2111,7 @@
                         <span id="spnPackHowTo" runat="server">Tick the pack sizes below; each ticked size opens with its own packaging material lines, Processing fee and Margin %. Freight is common to every pack.</span>
                         Price per kg = (SKU price per kg &#8377;
                         <asp:Label ID="lblSkuPriceInfo" runat="server" Text="0.00"></asp:Label>
-                        + packaging material &divide; pack weight + processing per kg) + margin % + freight per kg.
+                        + packaging material &divide; pack weight + processing per kg) <%= If(Vr2(), "- discount per kg." & If(DepotShown(), " Freight is added per depot: pick the depots after Shade and enter their freight for every pack size in Location-wise freight (delivered price per kg = price per kg + that depot's freight).", ""), "+ margin % + freight per kg.") %>
                         <span id="spnPackSaveNote" runat="server">The SKU formulation and all packs are saved together with the Submit button.</span>
                     </p>
 
@@ -1782,7 +2138,7 @@
                                     <div class="pf-pack-head">
                                         <label class="pf-pack-label" for='pfPack<%# Eval("pack_key") %>'>
                                             <span class="pf-pack-name"><span class="pf-caret"></span><%# Eval("pack_size") %> packaging</span>
-                                            <span class="pf-pack-total">Total &#8377; 0.00</span>
+                                            <span class="pf-pack-total">Total &#8377; 0.00</span><%# LegacyMarginNote(Eval("margin_pct")) %><%# LegacyFreightNote(Eval("pack_size")) %>
                                             <span></span>
                                         </label>
                                         <div class="pf-pack-actions">
@@ -1879,7 +2235,9 @@
                                                                     onkeypress="return allowRateTwoDecimal(event, this);" oninput="sanitizeRateTwoDecimal(this);" onblur="formatRateTwoDecimal(this);"></asp:TextBox></td>
                                                                 <td></td>
                                                             </tr>
-                                                            <tr class="pf-sub">
+                                                            <%-- 17-12-2026 MUKESH BHAGAT (formulation A6): Margin % and Margin amount are no longer used - the two rows below are rendered only when FORMULATION_VR2 = N
+                                                                 (old screen); with the switch on they are replaced by the per-pack Discount and Freight Cost rows that follow. --%>
+                                                            <tr class="pf-sub" runat="server" visible='<%# Not Vr2() %>'>
                                                                 <td colspan="2" class="pf-right">Margin (%) <span class="pf-muted">on SKU price + material + processing</span></td>
                                                                 <td class="pf-right"><asp:TextBox ID="txtPackMargin" runat="server" CssClass="pf-num pf-margin-in" Text='<%# NumText(Eval("margin_pct"), "0.##") %>' Placeholder="0.00 %" AutoComplete="Off"
                                                                     onkeypress="return allowRateTwoDecimal(event, this);" oninput="sanitizeRateTwoDecimal(this); pfRecalc(this);" onblur="formatRateTwoDecimal(this); pfRecalc(this);"></asp:TextBox></td>
@@ -1889,7 +2247,7 @@
                                                                     onkeypress="return allowRateTwoDecimal(event, this);" oninput="sanitizeRateTwoDecimal(this);" onblur="formatRateTwoDecimal(this);"></asp:TextBox></td>
                                                                 <td></td>
                                                             </tr>
-                                                            <tr class="pf-sub">
+                                                            <tr class="pf-sub" runat="server" visible='<%# Not Vr2() %>'>
                                                                 <td colspan="2" class="pf-right">Margin amount per kg</td>
                                                                 <td class="pf-right">&#8377; <span class="pf-margin-amt">0.00</span></td>
                                                                 <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'></td>
@@ -1907,7 +2265,28 @@
                                                                 <td></td>
                                                             </tr>
                                                             --%>
-                                                            <tr class="pf-sub" runat="server" visible='<%# FreightAllowed() %>'>
+                                                            <%-- 17-12-2026 MUKESH BHAGAT (formulation A6): per-pack Discount (deducted) and Freight Cost (added), Rs per kg. total = base - discount + freight --%>
+                                                            <tr class="pf-sub" runat="server" visible='<%# Vr2() %>'>
+                                                                <td colspan="2" class="pf-right">Discount <span class="pf-muted">(&#8377; per kg, deducted)</span></td>
+                                                                <td class="pf-right"><asp:TextBox ID="txtPackDisc" runat="server" CssClass="pf-num pf-disc-in" Text='<%# NumText(Eval("discount_amt"), "0.00") %>' Placeholder="0.00" AutoComplete="Off"
+                                                                    onkeypress="return allowRateTwoDecimal(event, this);" oninput="sanitizeRateTwoDecimal(this); pfRecalc(this);" onblur="formatRateTwoDecimal(this); pfRecalc(this);"></asp:TextBox></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'><%# PackFigText(Eval("pack_size"), "disc", True) %></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowAppPack() %>'><%# PackFigText(Eval("pack_size"), "disc", False) %></td>
+                                                                <td class="pf-md" runat="server" visible='<%# ShowInternal %>'></td>
+                                                                <td></td>
+                                                            </tr>
+                                                            <%-- 17-12-2026 MUKESH BHAGAT (depot freight addendum): the per-pack Freight Cost box and row are removed - freight is entered per depot x pack size in "Location-wise freight" below the packs (pch_freight_amt is saved as 0).
+                                                            <tr class="pf-sub" runat="server" visible='<%# Vr2() %>'>
+                                                                <td colspan="2" class="pf-right">Freight Cost <span class="pf-muted">(&#8377; per kg, added)</span></td>
+                                                                <td class="pf-right"><asp:TextBox ID="txtPackFreight" runat="server" CssClass="pf-num pf-frt-in" Text='<%# NumText(Eval("freight_amt"), "0.00") %>' Placeholder="0.00" AutoComplete="Off"
+                                                                    onkeypress="return allowRateTwoDecimal(event, this);" oninput="sanitizeRateTwoDecimal(this); pfRecalc(this);" onblur="formatRateTwoDecimal(this); pfRecalc(this);"></asp:TextBox></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'><%# PackFigText(Eval("pack_size"), "frt", True) %></td>
+                                                                <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowAppPack() %>'><%# PackFigText(Eval("pack_size"), "frt", False) %></td>
+                                                                <td class="pf-md" runat="server" visible='<%# ShowInternal %>'></td>
+                                                                <td></td>
+                                                            </tr>
+                                                            --%>
+                                                            <tr class="pf-sub" runat="server" visible='<%# Not Vr2() AndAlso FreightAllowed() %>'>
                                                                 <td colspan="2" class="pf-right">Freight <span class="pf-muted">(per kg)</span></td>
                                                                 <td class="pf-right">&#8377; <span class="pf-freight-amt">0.00</span></td>
                                                                 <td class="pf-col-amt pf-right pf-lastc" runat="server" visible='<%# ShowSentPack() %>'></td>
@@ -1953,6 +2332,13 @@
                         </div>
                         <asp:Label ID="valPack" runat="server" ClientIDMode="Static" CssClass="dispatch-field-error"></asp:Label>
                     </asp:Panel>
+                    <%-- 17-12-2026 MUKESH BHAGAT (depot freight addendum): "Location-wise freight" = INPUT grid, one row per depot picked after Shade, one column per ticked pack size,
+                         Rs per kg (0 or more, up to 4 decimals). Built by the page script (pfDepotRender); read-only text wherever the packaging is read-only; the Material Dept never gets this section. --%>
+                    <div id="pnlDepotFreight" runat="server" class="pf-depot" visible="false">
+                        <div class="pf-depot-title"><b>Location-wise freight</b> <span class="pf-muted">- freight (&#8377; per kg) for every depot x pack size. Delivered price per kg = the pack's price per kg (after discount) + that depot's freight.</span></div>
+                        <asp:Literal ID="litDepotData" runat="server"></asp:Literal>
+                        <div id="pfDepotGrid"></div>
+                    </div>
                 </div>
                 <%-- 08-12-2026 MUKESH BHAGAT: remarks, status and approval come after the packaging cost, just above the buttons --%>
                 <div class="pf-section" id="pfSectionRemarks" runat="server">
@@ -1982,6 +2368,22 @@
                         </div>
                     </div>
 
+
+                    <%-- 17-12-2026 MUKESH BHAGAT (A4): HO MAIN's renegotiation of an approved price --%>
+                    <asp:Panel ID="pnlRenegoInfo" runat="server" Visible="false" Style="margin-top: 10px; padding: 8px 10px; border: 1px solid #c9b3f0; background: #f5efff; color: #3d2a66; border-radius: 6px; font-size: 12px;">
+                        <b>Price renegotiation - </b><asp:Label ID="lblRenegoInfo" runat="server"></asp:Label>
+                    </asp:Panel>
+                    <asp:Panel ID="pnlRenegoOpen" runat="server" Visible="false" ClientIDMode="Static" Style="display: none; margin-top: 10px; padding: 10px; border: 1px solid #6f42c1; background: #f5efff; border-radius: 6px;">
+                        <b>Renegotiate price (HO MAIN)</b> <span class="pf-muted">- opens this approved release so you can change the rates and send them to the vendor. The vendor must accept the revised price inside VMS.</span>
+                        <label class="pf-label" style="margin-top: 6px;">Reason <span class="mandatory">*</span></label>
+                        <asp:TextBox ID="txtRenegoReason" runat="server" ClientIDMode="Static" TextMode="MultiLine" Rows="2" MaxLength="500" Style="width: 100%;"></asp:TextBox>
+                        <label class="pf-label" style="margin-top: 6px;">Effective from <span class="pf-muted">(optional - empty = on the vendor's acceptance; not in the past)</span></label>
+                        <asp:TextBox ID="txtRenegoEffective" runat="server" ClientIDMode="Static" TextMode="Date" Style="width: 180px;"></asp:TextBox>
+                        <span id="valRenego" class="dispatch-field-error"></span>
+                        <div style="margin-top: 8px;">
+                            <asp:Button ID="btnRenegoOpen" runat="server" ClientIDMode="Static" Text="Open renegotiation" CssClass="pf-btn pf-btn-primary" CausesValidation="false" OnClick="btnRenegoOpen_Click" OnClientClick="return pfRenegoCheck();" />
+                        </div>
+                    </asp:Panel>
 
                     <%-- HO approval (visible to HO only while the version is pending) --%>
                     <asp:Panel ID="pnlApproval" runat="server" Visible="false" Style="margin-top: 10px; padding: 10px; border: 1px solid #ffc107; background: #fffbe8; border-radius: 6px;">
@@ -2015,13 +2417,32 @@
 
                     <%-- vendor side of a HO counter-offer --%>
                     <asp:Panel ID="pnlVendorAccept" runat="server" Visible="false" Style="margin-top: 10px; padding: 10px; border: 1px solid #17a2b8; background: #e8f7fa; border-radius: 6px;">
-                        <b>HO has revised the rate.</b> Accept it as-is (for a rate revision HO then gives the final approval and the effective date), or change the opened rates above and submit a counter-proposal to HO.
+                        <asp:Label ID="lblVendorAcceptNote" runat="server" Visible="false"></asp:Label>
+                        <asp:Label ID="lblVendorAcceptDefault" runat="server"><b>HO has revised the rate.</b> Accept it as-is (for a rate revision HO then gives the final approval and the effective date), or change the opened rates above and submit a counter-proposal to HO.</asp:Label>
                     </asp:Panel>
                 </div>
+                <%-- 21-12-2026 MUKESH BHAGAT: step 4 - HO ticks the vendors that get this formulation (one, many or all) --%>
+                <asp:Panel ID="pnlStdVendorPick" runat="server" CssClass="pf-section pf-vendor-pick" Visible="false">
+                    <div class="pf-step" style="margin-top: 0;"><span class="pf-step-no">4</span> Choose the vendors <span class="pf-muted">- tick the vendors that get this formulation</span></div>
+                    <div class="pf-vp-bar">
+                        <input type="text" id="pfStdVenFind" class="form-control" placeholder="Search vendor name or code..." autocomplete="off" oninput="pfStdVenFilter();" />
+                        <a href="#" class="pf-btn" onclick="return pfStdVen(true);">Select all<span id="pfVenAllHint"></span></a>
+                        <a href="#" class="pf-btn" onclick="return pfStdVen(false);">Clear</a>
+                        <span class="pf-vp-count"><b id="pfStdVenCount">0</b> of <span id="pfStdVenTotal">0</span> selected</span>
+                    </div>
+                    <div class="pf-vp-list">
+                        <asp:CheckBoxList ID="cblStdVendors" runat="server" ClientIDMode="Static" RepeatColumns="3" RepeatLayout="Table" CellPadding="2"></asp:CheckBoxList>
+                    </div>
+                    <div class="pf-muted" style="margin-top: 4px;"><b>[own]</b> = this vendor already has a formulation for this product: it gets a new version and the old one is kept as history.</div>
+                    <span id="valStdVendors" class="dispatch-field-error"></span>
+                    <div id="pfStdReady" class="pf-ready"></div>
+                </asp:Panel>
                 <%-- 03-12-2026 MUKESH BHAGAT: every action button of the page sits in this footer bar at the bottom --%>
                 <div class="pf-footer-bar"><div class="pf-actions">
                             <asp:Button ID="btnApprove" runat="server" Visible="false" Text="Approve" CssClass="pf-btn pf-btn-save" ClientIDMode="Static" OnClick="btnApprove_Click" OnClientClick="return pfCheckEffective() && rmConfirmPostback('btnApprove', 'approve');" />
                             <asp:Button ID="btnReject" runat="server" Visible="false" Text="Reject" CssClass="pf-btn" Style="background: #dc3545; border-color: #dc3545; color: #fff; font-weight: 600;" ClientIDMode="Static" OnClick="btnReject_Click" OnClientClick="return rmConfirmPostback('btnReject', 'submit');" />
+                            <asp:Button ID="btnRenegotiate" runat="server" Visible="false" Text="Renegotiate price" CssClass="pf-btn" Style="background: #6f42c1; border-color: #6f42c1; color: #fff; font-weight: 600;" ClientIDMode="Static" CausesValidation="false" OnClientClick="return pfShowRenego();" />
+                            <asp:Button ID="btnRenegoCancel" runat="server" Visible="false" Text="Cancel renegotiation" CssClass="pf-btn" Style="background: #6c757d; border-color: #6c757d; color: #fff;" ClientIDMode="Static" CausesValidation="false" OnClick="btnRenegoCancel_Click" OnClientClick="return confirm('Withdraw the price renegotiation? A revision already sent to the vendor is closed.');" />
                             <asp:Button ID="btnRevise" runat="server" Visible="false" Text="Revise rate &amp; send to vendor" CssClass="pf-btn pf-btn-primary" ClientIDMode="Static" OnClick="btnRevise_Click" />
                             <asp:Button ID="btnForward" runat="server" Visible="false" Text="Send to Material Dept" CssClass="pf-btn" Style="background: #8a6d1f; border-color: #8a6d1f; color: #fff; font-weight: 600;" ClientIDMode="Static" OnClientClick="return pfOpenMatPick();" />
                             <asp:Button ID="btnUseSuggested" runat="server" Visible="false" Text="Use suggested prices &amp; revise" CssClass="pf-btn" Style="background: #8a6d1f; border-color: #8a6d1f; color: #fff; font-weight: 600;" ClientIDMode="Static" OnClick="btnUseSuggested_Click" />
@@ -2047,7 +2468,7 @@
     </div>
     <script type="text/javascript">
         (function () {
-            var names = ['btnSubmit', 'btnSaveStd', 'btnApprove', 'btnReject', 'btnAccept', 'btnRevise', 'btnUseSuggested', 'btnPropose', 'btnMaterialSend', 'btnForwardConfirm'];
+            var names = ['btnRenegoOpen', 'btnRenegoCancel', 'btnStdVendorCopy', 'btnStdVendorRemove', 'btnStdCopyFrom', 'btnSubmit', 'btnSaveStd', 'btnApprove', 'btnReject', 'btnAccept', 'btnRevise', 'btnUseSuggested', 'btnPropose', 'btnMaterialSend', 'btnForwardConfirm'];
             var busy = false;
             function isSave(id) { return names.indexOf((id || '').split(/[$]/).pop()) >= 0; }
             function show() {

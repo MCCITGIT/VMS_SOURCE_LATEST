@@ -98,9 +98,31 @@ Partial Class Product_Rate_Approval
                     litMatrix.Text = "<div class='pra-small'>Comparison not available - re-run opc_sku_formulation_history.sql.</div>"
                 End If
             End If
+            ' Modified by MUKESH BHAGAT 18-Dec-2026: read-only Location-wise freight (depot x pack) for the opened version; nothing when FORMULATION_VR2=N or no depot rows
+            Try
+                If SupportOverrideClass.FormulationVr2() Then
+                    Dim pk As DataTable = Nothing
+                    If ds.Tables.Count >= 4 Then
+                        pk = ds.Tables(3)
+                        If pk.Columns.Contains("pch_sf_id") Then
+                            Dim f As DataTable = pk.Clone()
+                            For Each r As DataRow In pk.Select("pch_sf_id = " & sfId) : f.ImportRow(r) : Next
+                            pk = f
+                        End If
+                    Else
+                        Dim one As DataSet = obj.GetSkuFormulation(sfId)
+                        If one IsNot Nothing AndAlso one.Tables.Count >= 3 Then pk = one.Tables(2)
+                    End If
+                    litDepotFreight.Text = BuildDepotFreight(obj.GetFormulationDepotFreightVr1(sfId), obj.GetFormulationDepotFreightLastApprovedVr1(sfId), pk)
+                End If
+            Catch
+                litDepotFreight.Text = ""      ' procedures not deployed: show nothing (rates above are unaffected)
+            End Try
             If String.IsNullOrWhiteSpace(litMatrix.Text) Then litMatrix.Text = "<div class='pra-small'>Matrix produced no output.</div>"
         Catch ex As Exception
-            lblErrorMessage.Text = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message.
+            ErrorLog.Write(ex, "Product_Rate_Approval.Binddata")
+            lblErrorMessage.Text = ErrorLog.GenericMessage
         End Try
     End Sub
 
@@ -214,7 +236,11 @@ Partial Class Product_Rate_Approval
 
         ' --- packaging rows ---
         If packOrder.Count > 0 Then
-            sb.Append("<tr class='pra-section'><td class='pra-rowhead'>Packaging (price per kg)</td><td colspan='" & cols.Count & "'>SKU price per kg + material per pack / pack weight + processing per kg, margin % on those, then plus freight per kg</td></tr>")
+            ' Modified by MUKESH BHAGAT 17-Dec-2026: margin is no longer used - explanatory text now says (price + packaging) minus discount plus freight (old line kept below)
+            'sb.Append("<tr class='pra-section'><td class='pra-rowhead'>Packaging (price per kg)</td><td colspan='" & cols.Count & "'>SKU price per kg + material per pack / pack weight + processing per kg, margin % on those, then plus freight per kg</td></tr>")
+            ' Modified by MUKESH BHAGAT 18-Dec-2026: freight is location-wise now (table below the matrix), so the text no longer says "plus freight"
+            'sb.Append("<tr class='pra-section'><td class='pra-rowhead'>Packaging (price per kg)</td><td colspan='" & cols.Count & "'>(SKU price per kg + packaging material per pack / pack weight + processing per kg) minus discount, plus freight per kg</td></tr>")
+            sb.Append("<tr class='pra-section'><td class='pra-rowhead'>Packaging (price per kg)</td><td colspan='" & cols.Count & "'>(SKU price per kg + packaging material per pack / pack weight + processing per kg) minus discount; freight is shown location-wise below</td></tr>")
             For Each ps As String In packOrder
                 sb.Append("<tr><td class='pra-rowhead'>" & Server.HtmlEncode(ps) & " packaging</td>")
                 Dim prevTot As Decimal? = Nothing, prevExists As Boolean = False
@@ -226,9 +252,18 @@ Partial Class Product_Rate_Approval
                         prevExists = False : prevTot = Nothing
                     Else
                         Dim tot As Decimal = Convert.ToDecimal(p(0)("pch_total"))
+                        ' Modified by MUKESH BHAGAT 17-Dec-2026: margin replaced by Discount and Freight per pack (old margin text kept commented below;
+                        ' an old approved row that still holds a stored margin shows it as "old margin" so history stays readable)
+                        'Dim tip As String = "material " & Convert.ToDecimal(p(0)("pch_material_amt")).ToString("0.00") & ", processing " & Convert.ToDecimal(p(0)("pch_processing_fee")).ToString("0.00") &
+                        '                    ", labour " & Convert.ToDecimal(p(0)("pch_labour_charge")).ToString("0.00") & ", margin " & Convert.ToDecimal(p(0)("pch_margin_pct")).ToString("0.##") & "% = " & Convert.ToDecimal(p(0)("pch_margin_amt")).ToString("0.00") &
+                        '                    If(p(0).Table.Columns.Contains("pch_freight_amt") AndAlso Not IsDBNull(p(0)("pch_freight_amt")), ", freight " & Convert.ToDecimal(p(0)("pch_freight_amt")).ToString("0.00"), "")      ' freight added after margin (02-11-2026)
+                        Dim pcols As DataColumnCollection = p(0).Table.Columns
                         Dim tip As String = "material " & Convert.ToDecimal(p(0)("pch_material_amt")).ToString("0.00") & ", processing " & Convert.ToDecimal(p(0)("pch_processing_fee")).ToString("0.00") &
-                                            ", labour " & Convert.ToDecimal(p(0)("pch_labour_charge")).ToString("0.00") & ", margin " & Convert.ToDecimal(p(0)("pch_margin_pct")).ToString("0.##") & "% = " & Convert.ToDecimal(p(0)("pch_margin_amt")).ToString("0.00") &
-                                            If(p(0).Table.Columns.Contains("pch_freight_amt") AndAlso Not IsDBNull(p(0)("pch_freight_amt")), ", freight " & Convert.ToDecimal(p(0)("pch_freight_amt")).ToString("0.00"), "")      ' freight added after margin (02-11-2026)
+                                            ", labour " & Convert.ToDecimal(p(0)("pch_labour_charge")).ToString("0.00") &
+                                            If(pcols.Contains("pch_margin_amt") AndAlso Not IsDBNull(p(0)("pch_margin_amt")) AndAlso Convert.ToDecimal(p(0)("pch_margin_amt")) > 0D, ", old margin " & Convert.ToDecimal(p(0)("pch_margin_amt")).ToString("0.00"), "") &
+                                            If(pcols.Contains("pch_discount_amt") AndAlso Not IsDBNull(p(0)("pch_discount_amt")), ", discount -" & Convert.ToDecimal(p(0)("pch_discount_amt")).ToString("0.00"), "")
+                                            ' Modified by MUKESH BHAGAT 18-Dec-2026: pack freight is always 0 now (freight is location-wise, see the Location-wise freight table); legacy text removed:
+                                            'If(pcols.Contains("pch_freight_amt") AndAlso Not IsDBNull(p(0)("pch_freight_amt")), ", freight +" & Convert.ToDecimal(p(0)("pch_freight_amt")).ToString("0.00"), "")
                         Dim cls As String = "pra-val"
                         Dim badge As String = ""
                         If Not prevExists Then
@@ -262,6 +297,68 @@ Partial Class Product_Rate_Approval
         Next
         AppendNewestFirst(sb, hoCells)
         sb.Append("</tr></tbody></table>")
+        Return sb.ToString()
+    End Function
+
+    ''' <summary>Modified by MUKESH BHAGAT 18-Dec-2026: read-only "Location-wise freight" - rows = depots, columns = pack sizes; each cell is
+    ''' freight Rs/kg and the delivered price = round(pack total, 2) + freight (same formula as the formulation page and mail).
+    ''' "was" marks a freight that differs from the in-force approved release.</summary>
+    Private Function BuildDepotFreight(ByVal cur As DataTable, ByVal last As DataTable, ByVal packs As DataTable) As String
+        If cur Is Nothing OrElse cur.Rows.Count = 0 Then Return ""
+        Dim packOrder As New List(Of String)()
+        If packs IsNot Nothing Then
+            For Each p As DataRow In packs.Rows
+                Dim ps As String = Convert.ToString(p("pch_pack_size")).Trim()
+                If Not packOrder.Exists(Function(x) String.Equals(x, ps, StringComparison.OrdinalIgnoreCase)) Then packOrder.Add(ps)
+            Next
+        End If
+        For Each r As DataRow In cur.Rows
+            Dim ps As String = Convert.ToString(r("pack_size")).Trim()
+            If Not packOrder.Exists(Function(x) String.Equals(x, ps, StringComparison.OrdinalIgnoreCase)) Then packOrder.Add(ps)
+        Next
+        Dim depots As New List(Of String)()
+        Dim dName As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        For Each r As DataRow In cur.Rows
+            Dim dc As String = Convert.ToString(r("depot_code")).Trim()
+            If Not dName.ContainsKey(dc) Then
+                depots.Add(dc)
+                dName(dc) = Convert.ToString(r("depot_name")) & If(IsDBNull(r("depot_state")) OrElse Convert.ToString(r("depot_state")).Trim() = "", "", ", " & Convert.ToString(r("depot_state")))
+            End If
+        Next
+        Dim sb As New StringBuilder()
+        sb.Append("<div style='margin-top:12px;font-weight:700;color:#375973;'>Location-wise freight</div>")
+        sb.Append("<div class='pra-small'>Freight Rs per kg for every depot and pack size; delivered price per kg = pack price (rounded to 2 decimals) + freight.</div>")
+        sb.Append("<table class='pra-depot'><thead><tr><th>Depot</th>")
+        For Each ps As String In packOrder : sb.Append("<th>" & Server.HtmlEncode(ps) & "</th>") : Next
+        sb.Append("</tr></thead><tbody>")
+        For Each dc As String In depots
+            sb.Append("<tr><td class='pra-dname'>" & Server.HtmlEncode(dc & " - " & dName(dc)) & "</td>")
+            For Each ps As String In packOrder
+                Dim rows() As DataRow = cur.Select("Trim(depot_code) = '" & dc.Replace("'", "''") & "' AND Trim(pack_size) = '" & ps.Replace("'", "''") & "'")
+                If rows.Length = 0 Then
+                    sb.Append("<td>&mdash;</td>")
+                    Continue For
+                End If
+                Dim fr As Decimal = Convert.ToDecimal(rows(0)("freight_amt"))
+                Dim cell As String = "<b>" & Server.HtmlEncode(fr.ToString("0.00")) & "</b>"
+                Dim pr() As DataRow = If(packs Is Nothing, New DataRow() {}, packs.Select("Trim(pch_pack_size) = '" & ps.Replace("'", "''") & "'"))
+                If pr.Length > 0 Then
+                    Dim deliv As Decimal = Math.Round(Convert.ToDecimal(pr(0)("pch_total")), 2, MidpointRounding.AwayFromZero) + fr
+                    cell &= "<div class='pra-small'>delivered " & Server.HtmlEncode(deliv.ToString("0.00")) & "</div>"
+                End If
+                If last IsNot Nothing AndAlso last.Rows.Count > 0 Then
+                    Dim lr() As DataRow = last.Select("Trim(depot_code) = '" & dc.Replace("'", "''") & "' AND Trim(pack_size) = '" & ps.Replace("'", "''") & "'")
+                    If lr.Length = 0 Then
+                        cell &= "<div class='pra-small' style='color:#b8860b;'>was: none</div>"
+                    ElseIf Convert.ToDecimal(lr(0)("freight_amt")) <> fr Then
+                        cell &= "<div class='pra-small' style='color:#b8860b;'>was " & Server.HtmlEncode(Convert.ToDecimal(lr(0)("freight_amt")).ToString("0.00")) & "</div>"
+                    End If
+                End If
+                sb.Append("<td>" & cell & "</td>")
+            Next
+            sb.Append("</tr>")
+        Next
+        sb.Append("</tbody></table>")
         Return sb.ToString()
     End Function
 

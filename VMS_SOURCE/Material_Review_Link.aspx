@@ -41,10 +41,8 @@
                     <h2>Raw materials</h2>
                     <div class="scroll"><asp:Literal ID="litRaw" runat="server"></asp:Literal></div>
                 </div>
-                <div class="card">
-                    <h2>Packaging</h2>
-                    <div class="scroll"><asp:Literal ID="litPacks" runat="server"></asp:Literal></div>
-                </div>
+                <%-- Modified by MUKESH BHAGAT 17-Dec-2026: Packaging card removed - the Material Dept sees raw materials only (litPacks kept hidden so the code-behind still compiles) --%>
+                <asp:Literal ID="litPacks" runat="server" Visible="false"></asp:Literal>
                 <div class="card">
                     <p><label>Remarks<br />
                         <asp:TextBox ID="txtRemarks" runat="server" TextMode="MultiLine" Rows="3" MaxLength="900"></asp:TextBox></label></p>

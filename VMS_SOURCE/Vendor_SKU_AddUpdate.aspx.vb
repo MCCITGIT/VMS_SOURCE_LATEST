@@ -469,7 +469,9 @@ Partial Class Vendor_SKU_AddUpdate
                 sqlTrans.Rollback()
             End If
             Dim returnUrl As String = "ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.Message)
+            ErrorLog.Write(ex, "Vendor_SKU_AddUpdate.btnSubmit_Click")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Server.Transfer(returnUrl)
         Finally
             If Not (sqlConn Is Nothing) Then
@@ -666,7 +668,9 @@ Partial Class Vendor_SKU_AddUpdate
                 sqlTrans.Rollback()
             End If
             Dim returnUrl As String = "ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.Message)
+            ErrorLog.Write(ex, "Vendor_SKU_AddUpdate.ImgbtnTrans_Click")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Server.Transfer(returnUrl)
         Finally
             If Not (sqlConn Is Nothing) Then
@@ -828,7 +832,9 @@ Partial Class Vendor_SKU_AddUpdate
                 sqlTrans.Rollback()
             End If
             Dim returnUrl As String = "ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.Message)
+            ErrorLog.Write(ex, "Vendor_SKU_AddUpdate.ImgbtnTransUp_Click")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Server.Transfer(returnUrl)
         Finally
             If Not (sqlConn Is Nothing) Then

@@ -256,7 +256,9 @@ Partial Class FormulationMatrixList
             Context.ApplicationInstance.CompleteRequest()
         Catch ex As System.Threading.ThreadAbortException
         Catch ex As Exception
-            Session(Constant.SessionKeys.ErrMessage) = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.Message)
+            ErrorLog.Write(ex, "FormulationMatrixList.gvFormulationMatrixList_RowCommand")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect("~/ExceptionPage.aspx")
         End Try
     End Sub

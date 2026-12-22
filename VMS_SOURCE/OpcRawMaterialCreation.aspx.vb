@@ -56,7 +56,9 @@ Partial Class OpcRawMaterialCreation
                 End If
             End If
         Catch ex As Exception
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "OpcRawMaterialCreation.Page_Load")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect("~/ExceptionPage.aspx")
         End Try
     End Sub
@@ -338,7 +340,9 @@ Partial Class OpcRawMaterialCreation
                 ShowMessage("Something went wrong. Try again.", False)
             End If
         Catch ex As Exception
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "OpcRawMaterialCreation.btnSubmit_Click")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect("~/ExceptionPage.aspx")
         End Try
     End Sub

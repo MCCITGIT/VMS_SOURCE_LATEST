@@ -177,7 +177,13 @@ Partial Class BulkLoadDropUpload
             If Not (sqlTrans Is Nothing) Then
                 sqlTrans.Rollback()
             End If
-            lblMsg.Text = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - show only our own template message; any other error is logged and shown generically (was ex.Message)
+            If ex.Message = InvalidTemplateMsg Then
+                lblMsg.Text = ex.Message
+            Else
+                ErrorLog.Write(ex, "BulkLoadDropUpload.btnSubmit_Click")
+                lblMsg.Text = ErrorLog.GenericMessage
+            End If
             lblMsg.ForeColor = Drawing.Color.Red
         Finally
             If Not (sqlConn Is Nothing) Then
@@ -197,6 +203,9 @@ Partial Class BulkLoadDropUpload
         Response.Redirect("~/LoadDropList.aspx")
     End Sub
 
+    'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - the only exception text this page may show to the user
+    Private Const InvalidTemplateMsg As String = "Invalid template. Required columns: Depot Code, SKU Code, Unit Code, Qty."
+
     Private Function BuildUploadDataTable(ByVal source As DataTable) As DataTable
         Dim dt As New DataTable()
         dt.Columns.Add("depot_code", GetType(String))
@@ -210,7 +219,8 @@ Partial Class BulkLoadDropUpload
         Dim qtyCol As String = GetColumnName(source, "Qty", "qty")
 
         If depotCol = String.Empty OrElse skuCol = String.Empty OrElse unitCol = String.Empty OrElse qtyCol = String.Empty Then
-            Throw New Exception("Invalid template. Required columns: Depot Code, SKU Code, Unit Code, Qty.")
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - same text, now a constant so the catch can tell it from system errors
+            Throw New Exception(InvalidTemplateMsg)
         End If
 
         Dim rowMap As New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)

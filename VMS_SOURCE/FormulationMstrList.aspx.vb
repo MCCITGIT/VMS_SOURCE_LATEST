@@ -330,7 +330,9 @@ Partial Class FormulationMstrList
             ' Ignore redirect thread-abort behavior.
         Catch ex As Exception
             Dim returnUrl As String = "~/XP_ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.Message)
+            ErrorLog.Write(ex, "FormulationMstrList.gvFormulationList_RowCommand")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect(returnUrl)
         End Try
     End Sub

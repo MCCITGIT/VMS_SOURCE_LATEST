@@ -385,7 +385,9 @@ Partial Class RawMaterialPoEntry
                 SetGridError("PO was not saved.")
             End If
         Catch ex As Exception
-            SetGridError(HttpUtility.HtmlEncode(ex.Message))
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message.
+            ErrorLog.Write(ex, "RawMaterialPoEntry.btnSubmit_Click")
+            SetGridError(HttpUtility.HtmlEncode(ErrorLog.GenericMessage))
         End Try
     End Sub
 

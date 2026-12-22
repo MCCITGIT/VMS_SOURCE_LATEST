@@ -1719,6 +1719,368 @@ Public Class OPC_VendorClass
         sqlParams(4) = New SqlParameter("@view", SqlDbType.VarChar, 12) With {.Value = If(String.IsNullOrWhiteSpace(view), "ACTIVE", view)}
         Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_list]", Data.CommandType.StoredProcedure, sqlParams)
     End Function
+
+    ' =====================================================================================================================
+    ' Modified by MUKESH BHAGAT 17-12-2026 - formulation A1-A6 (vendor-specific standard, location freight, renegotiation,
+    ' material review by selection, discount / freight per pack, no margin). NEW wrappers only: the old ones above are kept,
+    ' the page picks between them with SupportOverrideClass.FormulationVr2 (switch FORMULATION_VR2; N = old procedures).
+    ' =====================================================================================================================
+
+    ''' <summary>Layout of dbo.tbl_opc_packaging_pack_vr2 (margin removed; discount_amt Rs/kg deducted, freight_amt Rs/kg added, per pack).</summary>
+    Public Shared Function NewPackagingPackTableVr2() As DataTable
+        Dim t As New DataTable()
+        t.Columns.Add("pack_key", GetType(Integer))
+        t.Columns.Add("pack_size", GetType(String))
+        t.Columns.Add("processing_fee", GetType(Decimal))
+        t.Columns.Add("labour_charge", GetType(Decimal))
+        t.Columns.Add("discount_amt", GetType(Decimal))
+        t.Columns.Add("freight_amt", GetType(Decimal))
+        Return t
+    End Function
+
+    ''' <summary>[opc_sku_formulation_save_vr2] same as SaveSkuFormulation but packs carry discount / freight and no margin. packs must come from NewPackagingPackTableVr2.</summary>
+    Function SaveSkuFormulationVr2(ByVal brandCode As String, ByVal vendorCode As String, ByVal productCode As String, ByVal remarks As String,
+                                   ByVal dtl As DataTable, ByVal packs As DataTable, ByVal lines As DataTable, ByVal userId As String,
+                                   Optional ByVal role As String = "VENDOR", Optional ByVal hoRemarks As String = "", Optional ByVal lossPct As Decimal = 0D, Optional ByVal supplierCode As String = "") As SkuFormulationSaveResult
+        Dim result As New SkuFormulationSaveResult()
+        Dim sqlConn As SqlConnection = Nothing
+        Try
+            sqlConn = DBFactory.GetHelper.OpenConnection
+            Dim sqlCmd As New SqlCommand("[dbo].[opc_sku_formulation_save_vr2]", sqlConn)
+            sqlCmd.CommandType = CommandType.StoredProcedure
+            sqlCmd.Parameters.Add("@brand_code", SqlDbType.VarChar, 50).Value = brandCode
+            sqlCmd.Parameters.Add("@vendor_code", SqlDbType.VarChar, 50).Value = vendorCode
+            sqlCmd.Parameters.Add("@product_code", SqlDbType.VarChar, 50).Value = productCode
+            sqlCmd.Parameters.Add("@remarks", SqlDbType.VarChar, 500).Value = If(String.IsNullOrWhiteSpace(remarks), CObj(DBNull.Value), remarks.Trim())
+            Dim pDtl As SqlParameter = sqlCmd.Parameters.Add("@dtl", SqlDbType.Structured) : pDtl.TypeName = "dbo.tbl_opc_sku_formulation_dtl" : pDtl.Value = dtl
+            Dim pPack As SqlParameter = sqlCmd.Parameters.Add("@packs", SqlDbType.Structured) : pPack.TypeName = "dbo.tbl_opc_packaging_pack_vr2" : pPack.Value = packs
+            Dim pLine As SqlParameter = sqlCmd.Parameters.Add("@lines", SqlDbType.Structured) : pLine.TypeName = "dbo.tbl_opc_packaging_line_v2" : pLine.Value = lines
+            sqlCmd.Parameters.Add("@user_id", SqlDbType.VarChar, 50).Value = userId
+            sqlCmd.Parameters.Add("@role", SqlDbType.VarChar, 10).Value = If(role = "HO", "HO", "VENDOR")
+            sqlCmd.Parameters.Add("@ho_remarks", SqlDbType.VarChar, 1000).Value = If(String.IsNullOrWhiteSpace(hoRemarks), CObj(DBNull.Value), hoRemarks.Trim())
+            sqlCmd.Parameters.Add("@loss_pct", SqlDbType.Decimal).Value = lossPct
+            sqlCmd.Parameters.Add("@supplier_code", SqlDbType.VarChar, 50).Value = If(String.IsNullOrWhiteSpace(supplierCode), CObj(DBNull.Value), supplierCode.Trim())
+            Using dr As SqlDataReader = sqlCmd.ExecuteReader()
+                If dr.Read() Then
+                    result.Status = If(IsDBNull(dr("Status")), 0, Convert.ToInt32(dr("Status")))
+                    result.Message = If(IsDBNull(dr("Message")), "", Convert.ToString(dr("Message")))
+                    result.HeaderId = If(IsDBNull(dr("HeaderID")), 0, Convert.ToInt32(dr("HeaderID")))
+                    For i As Integer = 0 To dr.FieldCount - 1
+                        Select Case dr.GetName(i).ToUpperInvariant()
+                            Case "VERSION" : result.Version = If(dr.IsDBNull(i), 0, Convert.ToInt32(dr.GetValue(i)))
+                            Case "CYCLE" : result.Cycle = If(dr.IsDBNull(i), 0, Convert.ToInt32(dr.GetValue(i)))
+                            Case "REVISION" : result.Revision = If(dr.IsDBNull(i), 0, Convert.ToInt32(dr.GetValue(i)))
+                        End Select
+                    Next
+                End If
+            End Using
+        Finally
+            If sqlConn IsNot Nothing Then sqlConn.Close()
+        End Try
+        Return result
+    End Function
+
+    ''' <summary>[opc_sku_formulation_get_vr2] same four tables as GetSkuFormulation; packs also carry pch_discount_amt / pch_freight_amt, header the renegotiation columns.</summary>
+    Function GetSkuFormulationVr2(ByVal sfId As Integer, Optional ByVal brandCode As String = Nothing, Optional ByVal vendorCode As String = Nothing, Optional ByVal productCode As String = Nothing, Optional ByVal mode As String = "LATEST") As DataSet
+        Dim sqlParams(4) As SqlParameter
+        sqlParams(0) = New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = If(sfId > 0, CObj(sfId), DBNull.Value)}
+        sqlParams(1) = New SqlParameter("@brand_code", SqlDbType.VarChar, 50) With {.Value = If(String.IsNullOrWhiteSpace(brandCode), CObj(DBNull.Value), brandCode)}
+        sqlParams(2) = New SqlParameter("@vendor_code", SqlDbType.VarChar, 50) With {.Value = If(String.IsNullOrWhiteSpace(vendorCode), CObj(DBNull.Value), vendorCode)}
+        sqlParams(3) = New SqlParameter("@product_code", SqlDbType.VarChar, 50) With {.Value = If(String.IsNullOrWhiteSpace(productCode), CObj(DBNull.Value), productCode)}
+        sqlParams(4) = New SqlParameter("@mode", SqlDbType.VarChar, 10) With {.Value = If(mode = "ACTIVE", "ACTIVE", "LATEST")}
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_get_vr2]", Data.CommandType.StoredProcedure, sqlParams)
+    End Function
+
+    ''' <summary>[opc_sku_formulation_history_vr2] same tables as GetSkuFormulationHistory plus discount / freight in the pack table.</summary>
+    Function GetSkuFormulationHistoryVr2(ByVal sfId As Integer) As DataSet
+        Dim sqlParams(0) As SqlParameter
+        sqlParams(0) = New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_history_vr2]", Data.CommandType.StoredProcedure, sqlParams)
+    End Function
+
+    ''' <summary>[opc_sku_formulation_last_approved_vr2] last approved release; packs also pch_discount_amt / pch_freight_amt.</summary>
+    Function GetFormulationLastApprovedVr2(ByVal sfId As Integer) As DataSet
+        Dim p() As SqlParameter = {New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}}
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_last_approved_vr2]", CommandType.StoredProcedure, p)
+    End Function
+
+    ''' <summary>[opc_sku_formulation_approve_vr2] same contract as ApproveSkuFormulation (7 args): "" on success, else the reason; okMessage = success text.
+    ''' A vendor accepting a renegotiated price goes straight to APPROVED inside the procedure.</summary>
+    Function ApproveSkuFormulationVr2(ByVal sfId As Integer, ByVal action As String, ByVal remarks As String, ByVal userId As String, ByVal role As String,
+                                      ByVal effectiveFrom As Nullable(Of Date), ByRef okMessage As String) As String
+        Dim sqlParams(5) As SqlParameter
+        sqlParams(0) = New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}
+        sqlParams(1) = New SqlParameter("@action", SqlDbType.Char, 1) With {.Value = action}
+        sqlParams(2) = New SqlParameter("@remarks", SqlDbType.VarChar, 1000) With {.Value = If(String.IsNullOrWhiteSpace(remarks), CObj(DBNull.Value), remarks.Trim())}
+        sqlParams(3) = New SqlParameter("@user_id", SqlDbType.VarChar, 50) With {.Value = userId}
+        sqlParams(4) = New SqlParameter("@role", SqlDbType.VarChar, 10) With {.Value = If(role = "VENDOR", "VENDOR", "HO")}
+        sqlParams(5) = New SqlParameter("@effective_from", SqlDbType.Date) With {.Value = If(effectiveFrom.HasValue, CObj(effectiveFrom.Value.Date), DBNull.Value)}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_approve_vr2]", Data.CommandType.StoredProcedure, sqlParams)
+        If ds Is Nothing OrElse ds.Tables.Count = 0 OrElse ds.Tables(0).Rows.Count = 0 Then Return "No response from the approval procedure."
+        Dim r As DataRow = ds.Tables(0).Rows(0)
+        okMessage = Convert.ToString(r("Message"))
+        Return If(Convert.ToInt32(r("Status")) = 1, "", Convert.ToString(r("Message")))
+    End Function
+
+    ''' <summary>[opc_formulation_renego_access_vr1] True when the user holds the "Formulation Renegotiation" form.</summary>
+    Function HasFormulationRenegoAccess(ByVal userId As String) As Boolean
+        If String.IsNullOrWhiteSpace(userId) Then Return False
+        Try
+            Dim p() As SqlParameter = {ScopeParam("@user_id", userId)}
+            Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_formulation_renego_access_vr1]", CommandType.StoredProcedure, p)
+            Return ds IsNot Nothing AndAlso ds.Tables.Count > 0 AndAlso ds.Tables(0).Rows.Count > 0 AndAlso Convert.ToInt32(ds.Tables(0).Rows(0)("has_access")) = 1
+        Catch
+            Return False      ' procedure not deployed yet: no renegotiation
+        End Try
+    End Function
+
+    ''' <summary>[opc_sku_formulation_renegotiate_vr1] opens (cancel = False) or withdraws (cancel = True) HO's renegotiation of the in-force approved release.</summary>
+    Function RenegotiateSkuFormulation(ByVal sfId As Integer, ByVal userId As String, ByVal remarks As String, ByVal effectiveFrom As Nullable(Of Date), ByVal cancel As Boolean, ByRef message As String) As Boolean
+        Dim p() As SqlParameter = {New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}, ScopeParam("@user_id", userId), ScopeParam("@remarks", remarks, 500),
+                                   New SqlParameter("@effective_from", SqlDbType.Date) With {.Value = If(effectiveFrom.HasValue, CObj(effectiveFrom.Value.Date), DBNull.Value)},
+                                   New SqlParameter("@cancel", SqlDbType.Bit) With {.Value = cancel}}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_renegotiate_vr1]", CommandType.StoredProcedure, p)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 AndAlso ds.Tables(0).Rows.Count > 0 Then
+            message = Convert.ToString(ds.Tables(0).Rows(0)("Message"))
+            Return Convert.ToInt32(ds.Tables(0).Rows(0)("Status")) = 1
+        End If
+        message = "No response from server." : Return False
+    End Function
+
+    ''' <summary>[opc_vendor_depot_freight_list_vr1] location-wise freight of a vendor: depot_code, depot_name, state, freight_kg_rs.</summary>
+    Function GetVendorDepotFreight(ByVal vendorCode As String) As DataTable
+        If String.IsNullOrWhiteSpace(vendorCode) Then Return New DataTable()
+        Dim p() As SqlParameter = {ScopeParam("@vendor_code", vendorCode)}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_vendor_depot_freight_list_vr1]", CommandType.StoredProcedure, p)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then Return ds.Tables(0)
+        Return New DataTable()
+    End Function
+
+    ' ---- Modified by MUKESH BHAGAT 17-12-2026 - depot-wise freight (Location-wise freight): F06_formulation_depot_freight_vr1.sql ----
+    ''' <summary>Layout of dbo.tbl_opc_depot_freight_vr1 (pack_size, depot_code, freight_amt Rs per kg).</summary>
+    Public Shared Function NewDepotFreightTableVr1() As DataTable
+        Dim t As New DataTable()
+        t.Columns.Add("pack_size", GetType(String))
+        t.Columns.Add("depot_code", GetType(String))
+        t.Columns.Add("freight_amt", GetType(Decimal))
+        Return t
+    End Function
+
+    ''' <summary>[opc_sku_formulation_save_vr3] = save_vr2 plus @depot_freight (a freight per depot x pack size; may be empty, never Nothing). Same result columns as SaveSkuFormulationVr2.</summary>
+    Function SaveSkuFormulationVr3(ByVal brandCode As String, ByVal vendorCode As String, ByVal productCode As String, ByVal remarks As String,
+                                   ByVal dtl As DataTable, ByVal packs As DataTable, ByVal lines As DataTable, ByVal userId As String,
+                                   ByVal depotFreight As DataTable,
+                                   Optional ByVal role As String = "VENDOR", Optional ByVal hoRemarks As String = "", Optional ByVal lossPct As Decimal = 0D, Optional ByVal supplierCode As String = "") As SkuFormulationSaveResult
+        Dim result As New SkuFormulationSaveResult()
+        Dim sqlConn As SqlConnection = Nothing
+        Try
+            sqlConn = DBFactory.GetHelper.OpenConnection
+            Dim sqlCmd As New SqlCommand("[dbo].[opc_sku_formulation_save_vr3]", sqlConn)
+            sqlCmd.CommandType = CommandType.StoredProcedure
+            sqlCmd.Parameters.Add("@brand_code", SqlDbType.VarChar, 50).Value = brandCode
+            sqlCmd.Parameters.Add("@vendor_code", SqlDbType.VarChar, 50).Value = vendorCode
+            sqlCmd.Parameters.Add("@product_code", SqlDbType.VarChar, 50).Value = productCode
+            sqlCmd.Parameters.Add("@remarks", SqlDbType.VarChar, 500).Value = If(String.IsNullOrWhiteSpace(remarks), CObj(DBNull.Value), remarks.Trim())
+            Dim pDtl As SqlParameter = sqlCmd.Parameters.Add("@dtl", SqlDbType.Structured) : pDtl.TypeName = "dbo.tbl_opc_sku_formulation_dtl" : pDtl.Value = dtl
+            Dim pPack As SqlParameter = sqlCmd.Parameters.Add("@packs", SqlDbType.Structured) : pPack.TypeName = "dbo.tbl_opc_packaging_pack_vr2" : pPack.Value = packs
+            Dim pLine As SqlParameter = sqlCmd.Parameters.Add("@lines", SqlDbType.Structured) : pLine.TypeName = "dbo.tbl_opc_packaging_line_v2" : pLine.Value = lines
+            sqlCmd.Parameters.Add("@user_id", SqlDbType.VarChar, 50).Value = userId
+            sqlCmd.Parameters.Add("@role", SqlDbType.VarChar, 10).Value = If(role = "HO", "HO", "VENDOR")
+            sqlCmd.Parameters.Add("@ho_remarks", SqlDbType.VarChar, 1000).Value = If(String.IsNullOrWhiteSpace(hoRemarks), CObj(DBNull.Value), hoRemarks.Trim())
+            sqlCmd.Parameters.Add("@loss_pct", SqlDbType.Decimal).Value = lossPct
+            sqlCmd.Parameters.Add("@supplier_code", SqlDbType.VarChar, 50).Value = If(String.IsNullOrWhiteSpace(supplierCode), CObj(DBNull.Value), supplierCode.Trim())
+            Dim pDep As SqlParameter = sqlCmd.Parameters.Add("@depot_freight", SqlDbType.Structured) : pDep.TypeName = "dbo.tbl_opc_depot_freight_vr1" : pDep.Value = If(depotFreight, NewDepotFreightTableVr1())
+            Using dr As SqlDataReader = sqlCmd.ExecuteReader()
+                If dr.Read() Then
+                    result.Status = If(IsDBNull(dr("Status")), 0, Convert.ToInt32(dr("Status")))
+                    result.Message = If(IsDBNull(dr("Message")), "", Convert.ToString(dr("Message")))
+                    result.HeaderId = If(IsDBNull(dr("HeaderID")), 0, Convert.ToInt32(dr("HeaderID")))
+                    For i As Integer = 0 To dr.FieldCount - 1
+                        Select Case dr.GetName(i).ToUpperInvariant()
+                            Case "VERSION" : result.Version = If(dr.IsDBNull(i), 0, Convert.ToInt32(dr.GetValue(i)))
+                            Case "CYCLE" : result.Cycle = If(dr.IsDBNull(i), 0, Convert.ToInt32(dr.GetValue(i)))
+                            Case "REVISION" : result.Revision = If(dr.IsDBNull(i), 0, Convert.ToInt32(dr.GetValue(i)))
+                        End Select
+                    Next
+                End If
+            End Using
+        Finally
+            If sqlConn IsNot Nothing Then sqlConn.Close()
+        End Try
+        Return result
+    End Function
+
+    ''' <summary>[opc_depot_list_vr1] active depots for a vendor: depot_code, depot_name, depot_state, depot_region, default_freight_kg_rs (NULL = no rate in unit_depot_freight_dtls). Throws when the procedure is not deployed.</summary>
+    Function GetDepotListVr1(ByVal vendorCode As String) As DataTable
+        If String.IsNullOrWhiteSpace(vendorCode) Then Return New DataTable()
+        Dim p() As SqlParameter = {ScopeParam("@vendor_code", vendorCode)}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_depot_list_vr1]", CommandType.StoredProcedure, p)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then Return ds.Tables(0)
+        Return New DataTable()
+    End Function
+
+    ''' <summary>[opc_sku_formulation_depot_freight_get_vr1] saved depot freight of a version: pack_size, depot_code, depot_name, depot_state, freight_amt.</summary>
+    Function GetFormulationDepotFreightVr1(ByVal sfId As Integer) As DataTable
+        Dim p() As SqlParameter = {New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_depot_freight_get_vr1]", CommandType.StoredProcedure, p)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then Return ds.Tables(0)
+        Return New DataTable()
+    End Function
+
+    ''' <summary>[opc_sku_formulation_depot_freight_last_approved_vr1] same columns, for the in-force approved release of the same brand / vendor / product / shade ('was' markers).</summary>
+    Function GetFormulationDepotFreightLastApprovedVr1(ByVal sfId As Integer) As DataTable
+        Dim p() As SqlParameter = {New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_depot_freight_last_approved_vr1]", CommandType.StoredProcedure, p)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then Return ds.Tables(0)
+        Return New DataTable()
+    End Function
+
+    ''' <summary>[opc_sku_std_formulation_get_vr2] table 0 header (+ is_vendor_specific), table 1 raw materials: the vendor's own copy when it has one, else the main standard.</summary>
+    Function GetStdFormulationVr2(ByVal brandCode As String, ByVal productCode As String, ByVal shadeCode As String, ByVal vendorCode As String) As DataSet
+        Dim p() As SqlParameter = {ScopeParam("@brand_code", brandCode), ScopeParam("@product_code", productCode), New SqlParameter("@shade_code", SqlDbType.VarChar, 50) With {.Value = If(shadeCode, "").Trim()}, New SqlParameter("@vendor_code", SqlDbType.VarChar, 50) With {.Value = If(vendorCode, "").Trim()}}
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_std_formulation_get_vr2]", CommandType.StoredProcedure, p)
+    End Function
+
+    ''' <summary>[opc_sku_std_formulation_vendor_list_vr1] vendors holding their own copy of brand + product + shade.</summary>
+    Function GetStdFormulationVendorList(ByVal brandCode As String, ByVal productCode As String, ByVal shadeCode As String) As DataTable
+        Dim p() As SqlParameter = {ScopeParam("@brand_code", brandCode), ScopeParam("@product_code", productCode), New SqlParameter("@shade_code", SqlDbType.VarChar, 50) With {.Value = If(shadeCode, "").Trim()}}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_std_formulation_vendor_list_vr1]", CommandType.StoredProcedure, p)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then Return ds.Tables(0)
+        Return New DataTable()
+    End Function
+
+    ''' <summary>[opc_sku_std_formulation_vendor_copy_vr1] copies the main standard for one vendor. Returns Status = 1 ok; message = procedure text.</summary>
+    Function CopyStdFormulationForVendor(ByVal brandCode As String, ByVal productCode As String, ByVal shadeCode As String, ByVal vendorCode As String, ByVal userId As String, ByRef message As String) As Boolean
+        Dim p() As SqlParameter = {ScopeParam("@brand_code", brandCode), ScopeParam("@product_code", productCode), New SqlParameter("@shade_code", SqlDbType.VarChar, 50) With {.Value = If(shadeCode, "").Trim()}, ScopeParam("@vendor_code", vendorCode), ScopeParam("@user_id", userId)}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_std_formulation_vendor_copy_vr1]", CommandType.StoredProcedure, p)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 AndAlso ds.Tables(0).Rows.Count > 0 Then
+            message = Convert.ToString(ds.Tables(0).Rows(0)("Message"))
+            Return Convert.ToInt32(ds.Tables(0).Rows(0)("Status")) = 1
+        End If
+        message = "No response from server." : Return False
+    End Function
+
+    ''' <summary>[opc_sku_std_formulation_vendor_save_vr1] saves a new version of the vendor's own standard. Status 1 saved, 2 no change, 0 error.</summary>
+    Function SaveStdFormulationForVendor(ByVal brandCode As String, ByVal productCode As String, ByVal shadeCode As String, ByVal vendorCode As String, ByVal lines As DataTable, ByVal userId As String, Optional ByVal createIfMissing As Boolean = False) As SkuFormulationSaveResult
+        Dim result As New SkuFormulationSaveResult()
+        Dim sqlConn As SqlConnection = Nothing
+        Try
+            sqlConn = DBFactory.GetHelper.OpenConnection
+            Dim sqlCmd As New SqlCommand(If(createIfMissing, "[dbo].[opc_sku_std_formulation_vendor_save_vr2]", "[dbo].[opc_sku_std_formulation_vendor_save_vr1]"), sqlConn)          ' 21-12-2026: vr2 also creates version 1 for a vendor with no formulation yet
+            sqlCmd.CommandType = CommandType.StoredProcedure
+            sqlCmd.Parameters.Add("@brand_code", SqlDbType.VarChar, 50).Value = brandCode
+            sqlCmd.Parameters.Add("@product_code", SqlDbType.VarChar, 50).Value = productCode
+            sqlCmd.Parameters.Add("@shade_code", SqlDbType.VarChar, 50).Value = If(shadeCode, "").Trim()
+            sqlCmd.Parameters.Add("@vendor_code", SqlDbType.VarChar, 50).Value = vendorCode
+            Dim pLines As SqlParameter = sqlCmd.Parameters.Add("@lines", SqlDbType.Structured) : pLines.TypeName = "dbo.tbl_opc_std_formulation_line" : pLines.Value = lines
+            sqlCmd.Parameters.Add("@user_id", SqlDbType.VarChar, 50).Value = userId
+            Using dr As SqlDataReader = sqlCmd.ExecuteReader()
+                If dr.Read() Then
+                    result.Status = If(IsDBNull(dr("Status")), 0, Convert.ToInt32(dr("Status")))
+                    result.Message = If(IsDBNull(dr("Message")), "", Convert.ToString(dr("Message")))
+                    For i As Integer = 0 To dr.FieldCount - 1
+                        Select Case dr.GetName(i).ToUpperInvariant()
+                            Case "HEADERID" : result.HeaderId = If(dr.IsDBNull(i), 0, Convert.ToInt32(dr.GetValue(i)))
+                            Case "VERSION" : result.Version = If(dr.IsDBNull(i), 0, Convert.ToInt32(dr.GetValue(i)))
+                        End Select
+                    Next
+                End If
+            End Using
+        Finally
+            If sqlConn IsNot Nothing Then sqlConn.Close()
+        End Try
+        Return result
+    End Function
+
+    ''' <summary>[opc_sku_std_formulation_vendor_remove_vr1] removes the vendor's own copy (the vendor follows the main standard again).</summary>
+    Function RemoveStdFormulationForVendor(ByVal brandCode As String, ByVal productCode As String, ByVal shadeCode As String, ByVal vendorCode As String, ByVal userId As String, ByRef message As String) As Boolean
+        Dim p() As SqlParameter = {ScopeParam("@brand_code", brandCode), ScopeParam("@product_code", productCode), New SqlParameter("@shade_code", SqlDbType.VarChar, 50) With {.Value = If(shadeCode, "").Trim()}, ScopeParam("@vendor_code", vendorCode), ScopeParam("@user_id", userId)}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_std_formulation_vendor_remove_vr1]", CommandType.StoredProcedure, p)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 AndAlso ds.Tables(0).Rows.Count > 0 Then
+            message = Convert.ToString(ds.Tables(0).Rows(0)("Message"))
+            Return Convert.ToInt32(ds.Tables(0).Rows(0)("Status")) = 1
+        End If
+        message = "No response from server." : Return False
+    End Function
+
+    ''' <summary>[opc_sku_formulation_standard_for_vendor_vr1] rawmat_code, ratio_pct, is_vendor_specific the vendor's formulation is compared with (vendor copy, else main).</summary>
+    Function GetStandardForVendor(ByVal brandCode As String, ByVal productCode As String, ByVal shadeCode As String, ByVal vendorCode As String) As DataTable
+        Dim p() As SqlParameter = {ScopeParam("@brand_code", brandCode), ScopeParam("@product_code", productCode), New SqlParameter("@shade_code", SqlDbType.VarChar, 50) With {.Value = If(shadeCode, "").Trim()}, ScopeParam("@vendor_code", vendorCode)}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_standard_for_vendor_vr1]", CommandType.StoredProcedure, p)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then Return ds.Tables(0)
+        Return New DataTable()
+    End Function
+
+    ''' <summary>Layout of dbo.tbl_opc_sku_formulation_material_item_vr1: the raw materials HO selects for the Material Dept.</summary>
+    Public Shared Function NewMaterialItemTable() As DataTable
+        Dim dt As New DataTable()
+        dt.Columns.Add("rawmat_code", GetType(String))
+        Return dt
+    End Function
+
+    ''' <summary>[opc_sku_formulation_material_forward_to_vr2] sends the revision to the Material Dept with the selected raw materials.</summary>
+    Function ForwardSkuFormulationToVr2(ByVal sfId As Integer, ByVal userId As String, ByVal toUserId As String, ByVal items As DataTable, ByRef message As String, ByRef toMail As String, ByRef toName As String) As Boolean
+        Dim sqlConn As SqlConnection = Nothing
+        toMail = "" : toName = ""
+        Try
+            sqlConn = DBFactory.GetHelper.OpenConnection
+            Dim sqlCmd As New SqlCommand("[dbo].[opc_sku_formulation_material_forward_to_vr2]", sqlConn)
+            sqlCmd.CommandType = CommandType.StoredProcedure
+            sqlCmd.Parameters.Add("@sf_id", SqlDbType.Int).Value = sfId
+            sqlCmd.Parameters.Add("@user_id", SqlDbType.VarChar, 50).Value = userId
+            sqlCmd.Parameters.Add("@to_user_id", SqlDbType.VarChar, 50).Value = If(toUserId, "")
+            Dim pI As SqlParameter = sqlCmd.Parameters.Add("@items", SqlDbType.Structured) : pI.TypeName = "dbo.tbl_opc_sku_formulation_material_item_vr1" : pI.Value = items
+            Using dr As SqlDataReader = sqlCmd.ExecuteReader()
+                If dr.Read() Then
+                    message = Convert.ToString(dr("Message"))
+                    toMail = Convert.ToString(dr("ToMail")).Trim()
+                    toName = Convert.ToString(dr("ToName")).Trim()
+                    Return Convert.ToInt32(dr("Status")) = 1
+                End If
+            End Using
+            message = "No response from server." : Return False
+        Finally
+            If sqlConn IsNot Nothing Then sqlConn.Close()
+        End Try
+    End Function
+
+    ''' <summary>[opc_sku_formulation_material_items_vr1] the raw materials selected in the latest send: rawmat_code, rawmat_name, ratio_pct, vendor_rate, last_approved_rate,
+    ''' supplier_code, supplier_name, supplier_contact_person, supplier_mobile, send_id. Raw materials only.</summary>
+    Function GetFormulationMaterialItems(ByVal sfId As Integer) As DataTable
+        Dim p() As SqlParameter = {New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}}
+        Dim ds As DataSet = DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_material_items_vr1]", CommandType.StoredProcedure, p)
+        If ds IsNot Nothing AndAlso ds.Tables.Count > 0 Then Return ds.Tables(0)
+        Return New DataTable()
+    End Function
+
+    ''' <summary>[opc_sku_formulation_material_review_vr2] Material Dept answer for the selected raw materials only (no packaging). Returns ok + message.</summary>
+    Function SaveMaterialReviewVr2(ByVal sfId As Integer, ByVal review As DataTable, ByVal remarks As String, ByVal userId As String, ByRef message As String) As Boolean
+        Dim sqlConn As SqlConnection = Nothing
+        Try
+            sqlConn = DBFactory.GetHelper.OpenConnection
+            Dim sqlCmd As New SqlCommand("[dbo].[opc_sku_formulation_material_review_vr2]", sqlConn)
+            sqlCmd.CommandType = CommandType.StoredProcedure
+            sqlCmd.Parameters.Add("@sf_id", SqlDbType.Int).Value = sfId
+            Dim pR As SqlParameter = sqlCmd.Parameters.Add("@review", SqlDbType.Structured) : pR.TypeName = "dbo.tbl_opc_sku_formulation_review" : pR.Value = review
+            sqlCmd.Parameters.Add(ScopeParam("@remarks", remarks, 1000))
+            sqlCmd.Parameters.Add(ScopeParam("@user_id", userId))
+            Using dr As SqlDataReader = sqlCmd.ExecuteReader()
+                If dr.Read() Then
+                    message = Convert.ToString(dr("Message"))
+                    Return Convert.ToInt32(dr("Status")) = 1
+                End If
+            End Using
+            message = "No response from server." : Return False
+        Finally
+            If sqlConn IsNot Nothing Then sqlConn.Close()
+        End Try
+    End Function
+
+    ''' <summary>[opc_sku_formulation_review_get_vr2] table 0 forwarded / answered by + remarks, 1 per raw material figures, 2 and 3 empty, 4 the selected raw materials.</summary>
+    Function GetMaterialReviewVr2(ByVal sfId As Integer) As DataSet
+        Dim p() As SqlParameter = {New SqlParameter("@sf_id", SqlDbType.Int) With {.Value = sfId}}
+        Return DBFactory.GetHelper().ExecuteDataSet("[dbo].[opc_sku_formulation_review_get_vr2]", CommandType.StoredProcedure, p)
+    End Function
 #End Region
 
 #Region "formulation matrix"
@@ -2074,7 +2436,9 @@ Public Class OPC_VendorClass
                 sqlTrans.Rollback()
             End If
             status = 0
-            dispatchEntity.Message = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception; never carry its text to the screen.
+            ErrorLog.Write(ex, "OPC_VendorClass.InsertDispatchAndReceipt")
+            dispatchEntity.Message = ErrorLog.GenericMessage
             Throw
         Finally
             If sqlConn IsNot Nothing Then

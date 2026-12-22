@@ -62,7 +62,9 @@ Partial Class mis_report
             ' expected - Response.End() inside the export raises this; the file has already been sent
             Throw
         Catch ex As Exception
-            lblErrorMessage.Text = "Could not generate the report: " & ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.Message)
+            ErrorLog.Write(ex, "mis_report.btnExport_Click")
+            lblErrorMessage.Text = "Could not generate the report. " & ErrorLog.GenericMessage
         End Try
     End Sub
 

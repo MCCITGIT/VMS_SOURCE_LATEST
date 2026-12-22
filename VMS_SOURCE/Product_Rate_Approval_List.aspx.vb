@@ -78,7 +78,9 @@ Partial Class Product_Rate_Approval_List
         Catch ex As Exception
             gvList.DataSource = Nothing
             gvList.DataBind()
-            lblErrorMessage.Text = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message.
+            ErrorLog.Write(ex, "Product_Rate_Approval_List.Binddata")
+            lblErrorMessage.Text = ErrorLog.GenericMessage
         End Try
     End Sub
 

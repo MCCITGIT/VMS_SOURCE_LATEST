@@ -322,7 +322,9 @@ Partial Class VRS_Audit_Entry
                     If (sqlTrans IsNot Nothing) Then
                         sqlTrans.Rollback()
                     End If
-                    ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ex.Message.ToString() & "');", True)
+                    'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception on the server, show only a generic message.
+                    ErrorLog.Write(ex, "VRS_Audit_Entry.btnSubmit_Click")
+                    ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ErrorLog.GenericMessage & "');", True)
                 Finally
                     If (sqlConn IsNot Nothing) Then
                         sqlConn.Close()
@@ -427,7 +429,9 @@ Partial Class VRS_Audit_Entry
                     If (sqlTrans IsNot Nothing) Then
                         sqlTrans.Rollback()
                     End If
-                    ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ex.Message.ToString() & "');", True)
+                    'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception on the server, show only a generic message.
+                    ErrorLog.Write(ex, "VRS_Audit_Entry.btnConSubmit_Click")
+                    ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ErrorLog.GenericMessage & "');", True)
                 Finally
                     If (sqlConn IsNot Nothing) Then
                         sqlConn.Close()

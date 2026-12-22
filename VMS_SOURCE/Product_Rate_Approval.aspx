@@ -48,6 +48,8 @@
         .pra-who-vendor { background: #0d6efd; }       /* vendor / unit user */
         .pra-who-ho { background: #6f42c1; }           /* HO user */
         .pra-who-na { background: #343a40; }
+        /* Modified by MUKESH BHAGAT 18-Dec-2026: read-only Location-wise freight table */
+        .pra-depot { border-collapse: collapse; font-size: 12px; margin-top: 4px; } .pra-depot th, .pra-depot td { border: 1px solid #d9dee3; padding: 4px 8px; text-align: right; } .pra-depot th { background: #375973; color: #fff; text-align: center; } .pra-depot td.pra-dname { text-align: left; font-weight: 600; background: #f4f6f8; }
         .pra-legend { font-size: 11px; color: #555; margin-top: 6px; }
         .pra-legend span { display: inline-block; padding: 1px 8px; margin-right: 6px; border: 1px solid #d9dee3; }
         .pra-footer-bar { position: sticky; bottom: 0; z-index: 50; background: #fff; border-top: 1px solid #d9dee5; box-shadow: 0 -2px 8px rgba(0,0,0,.08); padding: 8px 0; margin-top: 12px; text-align: center; }
@@ -102,6 +104,8 @@
             </div>
             <div class="card-body">
                 <div class="pra-wrap"><asp:Literal ID="litMatrix" runat="server"></asp:Literal></div>
+                <%-- Modified by MUKESH BHAGAT 18-Dec-2026: Location-wise freight (depot x pack), read-only --%>
+                <div class="pra-wrap"><asp:Literal ID="litDepotFreight" runat="server"></asp:Literal></div>
                 <div class="pra-legend">
                     <span style="background:#ffd6d6;border-left:5px solid #d62828;"><b style="color:#d62828;">&#9650;</b> price up</span>
                     <span style="background:#c9f2d6;border-left:5px solid #1b9e4b;"><b style="color:#1b9e4b;">&#9660;</b> price down</span>

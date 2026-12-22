@@ -196,7 +196,9 @@ Partial Class FactoryApplicableVendor
                 If (sqlTrans IsNot Nothing) Then
                     sqlTrans.Rollback()
                 End If
-                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ex.Message.ToString() & "');", True)
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.Message in the alert)
+                ErrorLog.Write(ex, "FactoryApplicableVendor.btnSubmit_Click")
+                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ErrorLog.GenericMessage & "');", True)
             Finally
                 If (sqlConn IsNot Nothing) Then
                     sqlConn.Close()

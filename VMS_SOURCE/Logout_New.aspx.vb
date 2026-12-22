@@ -9,6 +9,8 @@
 'Modified By       Modified On       Version         Reason
 ' Mukesh Bhagat     05-October-2026   R01.02.00       Clear session and auth cookie so the
 '                                                     next login is not filtered by the previous user.
+' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 12 - GET no longer signs out; sign-out only on a POST
+'                 with the session's anti-CSRF token and a same-host Origin/Referer.
 '****************************************************************************************
 Imports VMS.Web
 Partial Class Logout_New
@@ -17,7 +19,22 @@ Partial Class Logout_New
 
 #Region "Page load Event Handler"
     Protected Sub Page_Load(ByVal sender As Object, ByVal e As System.EventArgs) Handles Me.Load
-        SignOut()
+        'SignOut()
+        ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 12 (no state change via GET / CSRF). A link, image or
+        ' another site can no longer sign the user out: only the Sign Out menu's POST (token + same-host Origin) does.
+        ' Anything else just goes back to Home (still logged in) or to Login (no session user).
+        If CsrfToken.SameOrigin(Request) AndAlso CsrfToken.IsValidPost(Request) Then
+            SignOut()
+            Exit Sub
+        End If
+
+        Response.Cache.SetCacheability(HttpCacheability.NoCache)
+        If Session(Constant.SessionKeys.UserInfo) IsNot Nothing Then
+            Response.Redirect("~/Home.aspx", False)
+        Else
+            Response.Redirect("~/Login.aspx", False)
+        End If
+        Context.ApplicationInstance.CompleteRequest()
     End Sub
 
 #End Region
@@ -26,6 +43,7 @@ Partial Class Logout_New
     ' Drop the current user's session and auth cookie, then send the browser to login.
     Private Sub SignOut()
         Try
+            CsrfToken.Clear()      ' Modified-by MUKESH BHAGAT on 22-12-2026 : token dies with the session
             Session.Clear()
             Session.Abandon()
         Catch ex As Exception

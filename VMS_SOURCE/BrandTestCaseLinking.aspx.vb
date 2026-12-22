@@ -263,7 +263,9 @@ Partial Class BrandTestCaseLinking
                 If (sqlTrans IsNot Nothing) Then
                     sqlTrans.Rollback()
                 End If
-                Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+                ErrorLog.Write(ex, "BrandTestCaseLinking.gvDetails_RowCommand")
+                Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
                 HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
             Finally
                 If (sqlConn IsNot Nothing) Then
@@ -357,7 +359,9 @@ Partial Class BrandTestCaseLinking
             If (sqlTrans IsNot Nothing) Then
                 sqlTrans.Rollback()
             End If
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "BrandTestCaseLinking.gvDetails_RowUpdating")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
         Finally
             If (sqlConn IsNot Nothing) Then
@@ -415,7 +419,9 @@ Partial Class BrandTestCaseLinking
             If (sqlTrans IsNot Nothing) Then
                 sqlTrans.Rollback()
             End If
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "BrandTestCaseLinking.btnInsert_Click")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
         Finally
             If (sqlConn IsNot Nothing) Then

@@ -138,9 +138,9 @@ Partial Class UnitDespatchPlanAddUpdateVr1
     'compilation debug="true"; production shows the generic text.
     Private Function SaveFailureText(ByVal ex As Exception) As String
         Dim msg As String = "The challan was NOT saved because of an unexpected error. Nothing has been saved - please check the entries and click Submit again. If it keeps happening, contact support."
-        If HttpContext.Current IsNot Nothing AndAlso HttpContext.Current.IsDebuggingEnabled AndAlso ex IsNot Nothing Then
-            msg &= " [" & ex.GetType().Name & ": " & ex.Message & "]"
-        End If
+        'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - the exception type/text is no longer added to the message
+        '(not even with debug="true"); it is written to App_Data\Logs instead.
+        If ex IsNot Nothing Then ErrorLog.Write(ex, "UnitDespatchPlanAddUpdateVr1.Save")
         Return msg
     End Function
 
@@ -225,7 +225,9 @@ Partial Class UnitDespatchPlanAddUpdateVr1
             End If
 
         Catch ex As Exception
-            lblErrorMessage.Text = "Error while checking indent availability: " & ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message.
+            ErrorLog.Write(ex, "UnitDespatchPlanAddUpdateVr1.IsIndentAvailableForUnit")
+            lblErrorMessage.Text = "Error while checking indent availability. " & ErrorLog.GenericMessage
             lblErrorMessage.ForeColor = Drawing.Color.Red
         End Try
 

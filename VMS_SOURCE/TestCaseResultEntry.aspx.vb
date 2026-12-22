@@ -316,7 +316,9 @@ Partial Class TestCaseResultEntry
                 If (sqlTrans IsNot Nothing) Then
                     sqlTrans.Rollback()
                 End If
-                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ex.Message.ToString() & "');", True)
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception on the server, show only a generic message.
+                ErrorLog.Write(ex, "TestCaseResultEntry.btnSubmit_Click")
+                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ErrorLog.GenericMessage & "');", True)
                 'Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
                 'HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
             Finally

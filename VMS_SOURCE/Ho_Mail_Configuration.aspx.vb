@@ -142,7 +142,9 @@ Partial Class Ho_Mail_Configuration
 
         Catch ex As Exception
             sqlTrans.Rollback()
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "Ho_Mail_Configuration.btnInsert_Click")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
         Finally
 
@@ -192,7 +194,9 @@ Partial Class Ho_Mail_Configuration
                 End If
             Catch ex As Exception
                 sqlTrans.Rollback()
-                Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+                ErrorLog.Write(ex, "Ho_Mail_Configuration.gvDepotMail_RowCommand")
+                Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
                 HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
 
             Finally
@@ -240,7 +244,9 @@ Partial Class Ho_Mail_Configuration
             End If
         Catch ex As Exception
             sqlTrans.Rollback()
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "Ho_Mail_Configuration.gvDepotMail_RowUpdating")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
         Finally
 

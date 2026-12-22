@@ -35,7 +35,9 @@ Partial Class RawmaterialList
             UpdateSummary(table)
         Catch ex As Exception
             Dim returnUrl As String = "~/ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "RawmaterialList.BindData")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect(returnUrl)
         End Try
     End Sub
@@ -119,7 +121,9 @@ Partial Class RawmaterialList
             ' Ignore redirect thread-abort behavior.
         Catch ex As Exception
             Dim returnUrl As String = "~/XP_ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.Message)
+            ErrorLog.Write(ex, "RawmaterialList.gvRawMatList_RowCommand")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect(returnUrl)
         End Try
     End Sub

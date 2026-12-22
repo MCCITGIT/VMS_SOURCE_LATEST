@@ -32,15 +32,19 @@ Partial Class AjaxServices
         End If
 
 
+        ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT - a failing lookup is logged and answered with a plain 500 + generic
+        ' message (callers already show "There was a problem retrieving data from the server." for any non-200 status).
+        Try
         Select Case code
             Case Constant.AjaxServices.UserId
                 Dim userId As String
                 userId = Request.QueryString("prjCode")
                 returnString = GetUserIdCheck(userId)
             Case Constant.AjaxServices.ChangePassword
-                Dim password As String
-                password = Request.QueryString("pwd")
-                returnString = GetUserPasswordExist(password)
+                ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 3 - this answered "is this your current/old password?"
+                ' (password sent in the URL, no attempt limit), so it could be used to guess a password. No page calls it
+                ' (the only caller fnPwdDetails is commented out); the reuse check is done on save. Always answers "False".
+                returnString = False.ToString()
             Case Constant.AjaxServices.UserGroup
                 Dim UserGroup As String
                 UserGroup = Request.QueryString("UserGroup")
@@ -82,11 +86,10 @@ Partial Class AjaxServices
                 htype = Request.QueryString("htype")
                 returnString = GetLovMstrTypeCheck(type, htype)
             Case Constant.AjaxServices.ChangePasswordLink
-                Dim Userid As String
-                Dim password As String
-                password = Request.QueryString("pwd")
-                Userid = Request.QueryString("usrid")
-                returnString = GetUserPasswordLinkExist(Userid, password)
+                ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 3 - this told any logged-in user whether a password is the
+                ' current/old password of ANY user id (password in the URL, no attempt limit). No page calls it (fnPwdLinkDetails
+                ' is commented out in ChangePasswordLink*.aspx.vb). Always answers "False"; nothing is checked.
+                returnString = False.ToString()
            
             Case "DepotRegion"
                 Dim Depot As String
@@ -97,15 +100,27 @@ Partial Class AjaxServices
                 Dim Company As String
                 Dim UserGroup As String
                 Dim Status As String
-                Company = Request.QueryString("company")
+                ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT (QA finding) - company from the URL only for SYSADMIN, everyone else gets their own login company
+                Company = If(userInfo.userGroupCodeEntity = Constant.UserFormAccess.SYSADMIN AndAlso Not String.IsNullOrEmpty(Request.QueryString("company")), Request.QueryString("company"), Me.Company)
                 UserGroup = Request.QueryString("userGroup")
                 Status = Request.QueryString("status")
                 returnString = GetUserId(Company, UserGroup, Status)
             Case "GetDepotRegion_break"
                 Dim depot As String = Request.QueryString("depot")
-                Dim company As String = Request.QueryString("Company")
+                ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT (QA finding) - company from the URL only for SYSADMIN, everyone else gets their own login company
+                Dim company As String = If(userInfo.userGroupCodeEntity = Constant.UserFormAccess.SYSADMIN AndAlso Not String.IsNullOrEmpty(Request.QueryString("Company")), Request.QueryString("Company"), Me.Company)
                 returnString = getregion_break(company, depot)
         End Select
+        Catch ex As Threading.ThreadAbortException
+            Throw                                   ' Server.Transfer / Response.Redirect - not an error
+        Catch ex As Exception
+            ErrorLog.Write(ex, "AjaxServices.aspx Code=" & code)
+            Response.Clear()
+            Response.StatusCode = 500
+            Response.ContentType = "text/plain"
+            Response.Write(ErrorLog.GenericMessage)
+            Response.End()
+        End Try
         'Push info back to client
         Response.Clear()
         Response.ContentType = "text/xml"

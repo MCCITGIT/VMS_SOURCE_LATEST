@@ -45,7 +45,7 @@ Partial Class Change_Password
             End If
 
             'Modified-by MUKESH BHAGAT on 20-08-2026 : restored from old UAT source
-            hdnOldPwd.Value = userInfo.userPWDEntity.ToString
+            ' Modified-by MUKESH BHAGAT on 22-12-2026 : hdnOldPwd removed (it exposed the current password in the page source)
             'hdnOldPwd.Value = Session("PWD")
             AddAttributes()
             txtOldPwd.Focus()
@@ -75,6 +75,14 @@ Partial Class Change_Password
         Dim userInfo As VMSUserEntity = New VMSUserEntity()
         If (Not (Session(Constant.SessionKeys.UserInfo) Is Nothing)) Then
             userInfo = CType(Session(Constant.SessionKeys.UserInfo), VMSUserEntity)
+        End If
+
+        ' Modified-by MUKESH BHAGAT on 22-12-2026 : server-side check - an empty New Password used to be saved as a blank password
+        Dim pwdError As String = PasswordRules.Validate(txtOldPwd.Text.Trim(), txtNewPwd.Text.Trim(), txtConPwd.Text.Trim())
+        If pwdError <> String.Empty Then
+            lblErrMsg.Text = pwdError
+            lblErrMsg.ForeColor = Drawing.Color.Red
+            Exit Sub
         End If
 
         'Rowsaffected = ChngPwd.UpdatePassword(Session("COMPANY"), Session("UID"), Pwd)

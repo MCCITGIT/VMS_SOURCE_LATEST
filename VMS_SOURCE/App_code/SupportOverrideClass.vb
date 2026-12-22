@@ -24,6 +24,13 @@ Public Class SupportOverrideClass
     Public Const SUPPORT_PAGE_USERS As String = "SUPPORT_PAGE_USERS"
     'Modified-by MUKESH BHAGAT on 10-12-2026 : indent depot linking switch
     Public Const INDENT_DEPOT_LINKING As String = "INDENT_DEPOT_LINKING"
+    'Modified-by MUKESH BHAGAT on 17-12-2026 : formulation vendor-specific / renegotiation / discount-freight / material selection switch
+    Public Const FORMULATION_VR2 As String = "FORMULATION_VR2"
+
+    ''' <summary>Formulation A1-A6 changes on (default, no row = Y) or off (support fallback to the old procedures / screens).</summary>
+    Public Shared Function FormulationVr2() As Boolean
+        Return GetBool(FORMULATION_VR2, True)
+    End Function
 
     ''' <summary>True when userId may open SupportOverrides.aspx: listed (comma separated) in SUPPORT_PAGE_USERS. No row = nobody.</summary>
     Public Shared Function CanOpenSupportPage(ByVal userId As String) As Boolean
@@ -56,6 +63,8 @@ Public Class SupportOverrideClass
                                .Description = "How long Submit waits for the OCR service before treating it as failed."},
         New OverrideType With {.Key = INDENT_DEPOT_LINKING, .Label = "Despatch: indent linked to several depots (Y/N)", .NeedsScope = False, .NeedsValue = True, .ValueHint = "Y or N",
                                .Description = "N = the despatch challan Indent list works as before linking (procedure get_indent_pando). No row = Y."},
+        New OverrideType With {.Key = FORMULATION_VR2, .Label = "Formulation: vendor-specific, renegotiation, discount/freight, material selection (Y/N)", .NeedsScope = False, .NeedsValue = True, .ValueHint = "Y or N",
+                               .Description = "N = Product Formulation and the review pages use the old procedures and screens (margin, no discount / freight, no vendor-specific copy, no renegotiation, whole-formulation material review). No row = Y."},
         New OverrideType With {.Key = SUPPORT_PAGE_USERS, .Label = "Support page: user ids allowed to open this page", .NeedsScope = False, .NeedsValue = True, .ValueHint = "murthy,user2",
                                .Description = "Comma-separated login ids. Only these users (SYSADMIN group) can open Support Overrides. Do not remove yourself."}
     }

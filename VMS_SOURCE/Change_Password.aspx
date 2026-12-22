@@ -22,7 +22,7 @@
     <asp:UpdatePanel ID="UpdatePanel" runat="server">
         <ContentTemplate>
             <%--Modified-by MUKESH BHAGAT on 20-08-2026 : restored from old UAT source--%>
-            <asp:HiddenField ID="hdnOldPwd" runat="server" />
+            <%--Modified-by MUKESH BHAGAT on 22-12-2026 : hdnOldPwd removed - it put the user's current password into the page source (VAPT point 8); the old password is checked by Change_Password_Update--%>
             <asp:HiddenField ID="hdnStatus" runat="server" />
             <div class="card">
                 <div class="card-body">
@@ -60,4 +60,22 @@
             </div>
         </ContentTemplate>
     </asp:UpdatePanel>
+    <%--Modified-by MUKESH BHAGAT on 22-12-2026 : the Submit button called ValidateChangePwd(), which this page never loaded (and the
+        shared script looks for plain ids, but this page is inside the master page). The browser then posted the form unchecked and
+        an empty New Password was saved. This check uses the real control ids; the server repeats the same checks (PasswordRules).--%>
+    <script type="text/javascript">
+        function ValidateChangePwd() {
+            var oldP = document.getElementById('<%= txtOldPwd.ClientID %>').value;
+            var newP = document.getElementById('<%= txtNewPwd.ClientID %>').value;
+            var conP = document.getElementById('<%= txtConPwd.ClientID %>').value;
+            var msg = '';
+            if (oldP.trim() === '') msg = 'Enter the Old Password.';
+            else if (newP.trim() === '') msg = 'Enter the New Password.';
+            else if (conP.trim() === '') msg = 'Enter the Confirm Password.';
+            else if (newP !== conP) msg = 'New Password and Confirm Password should be same.';
+            else if (newP === oldP) msg = 'New Password must be different from the Old Password.';
+            if (msg !== '') { document.getElementById('divErrorMessage').innerText = msg; return false; }
+            return confirm('Are you sure to submit?');
+        }
+    </script>
 </asp:Content>
