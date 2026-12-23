@@ -12,6 +12,18 @@ Partial Class MasterPage
     Public Property HideSidebar As Boolean = False
     Dim strscroller As String
 
+#Region "Page Init Events"
+    ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 12 (CSRF on postbacks). Ties the ViewState of every
+    ' logged-in page under this master to the user's session, so a postback forged from another site (or replayed
+    ' from another session) fails the ViewState MAC check. The master's Init runs before the content page's Init,
+    ' i.e. before ViewState is loaded. Only set when a user is logged in, so anonymous behaviour is unchanged.
+    Protected Sub Page_Init(ByVal sender As Object, ByVal e As System.EventArgs) Handles Me.Init
+        If Session IsNot Nothing AndAlso Session(Constant.SessionKeys.UserInfo) IsNot Nothing Then
+            Page.ViewStateUserKey = Session.SessionID
+        End If
+    End Sub
+#End Region
+
 #Region "Page Load Events"
     Protected Sub Page_Load(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles Me.Load
         HideSidebar = False
@@ -25,6 +37,11 @@ Partial Class MasterPage
             lblCompany.Text = userInfo.userCompanyEntity
             lblRegion.Text = userInfo.userRegionEntity
             lblDepot.Text = userInfo.userBranchEntity
+            ' Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 12 - anti-CSRF token for the Sign Out POST
+            ' (hidden input with an id but no name, so it is not sent with the page's own postbacks).
+            litSignOutToken.Text = "<input type=""hidden"" id=""vmsSignOutToken"" value=""" & HttpUtility.HtmlAttributeEncode(CsrfToken.GetToken()) &
+                                   """ data-action=""" & HttpUtility.HtmlAttributeEncode(ResolveUrl("~/Logout_New.aspx")) &
+                                   """ data-field=""" & CsrfToken.FieldName & """ />"
             PopulateMenus()
         Else
             Response.Redirect("~/Login.aspx")

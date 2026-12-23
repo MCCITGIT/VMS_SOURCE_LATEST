@@ -866,7 +866,9 @@ Partial Class MonthLoadVsDespatches
                 'Page.RegisterStartupScript("ClientSideScript", strScript)
                 ScriptManager.RegisterStartupScript(Me, Me.GetType(), "message", "alert('Please Select ');", True)
             Catch ex As Exception
-                Response.Write(ex.Message & "<br>" & ex.StackTrace)
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, never write message/stack trace to the page
+                ErrorLog.Write(ex, "MonthLoadVsDespatches.ExportToExcelSheet")
+                Response.Write(ErrorLog.GenericMessage)
             End Try
             Exit Sub
 

@@ -57,7 +57,8 @@ Partial Class VendorChallanList
 
 
             hdn = row.FindControl("hdnUnit")
-            ReportViewer.DsptchdAdviceUnit = hdn.Value
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT M2 - a vendor (UNIT) user can print only their own unit's delivery note; SYSADMIN, HO, depot and other users are unchanged
+            ReportViewer.DsptchdAdviceUnit = OwnUnitOnly(hdn.Value)
             hdn = row.FindControl("hdnDepot")
             ReportViewer.DsptchdAdviceDepot = hdn.Value
             hdn = row.FindControl("hdnyear")
@@ -145,7 +146,9 @@ Partial Class VendorChallanList
 
         Catch ex As Exception
             Dim returnUrl As String = "~/ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "VendorChallanList.gvChallanDetails_RowCommand")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect(returnUrl)
         End Try
     End Sub
@@ -176,7 +179,9 @@ Partial Class VendorChallanList
         Catch ex As Threading.ThreadAbortException
             Throw
         Catch ex As Exception
-            ShowDownloadError("The challan document could not be downloaded: " & ex.Message, fullPath)
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, do not show its text.
+            ErrorLog.Write(ex, "VendorChallanList.DownloadDocument")
+            ShowDownloadError("The challan document could not be downloaded. " & ErrorLog.GenericMessage, fullPath)
         End Try
     End Sub
 
@@ -999,6 +1004,14 @@ z:
         Return New With {.rows = rows, .total = total}
     End Function
 
+    'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT M2 - a vendor (UNIT) user can print only their own unit's delivery note; SYSADMIN, HO, depot and other users are unchanged
+    Private Shared Function OwnUnitOnly(ByVal requestedUnit As String) As String
+        Dim user As VMSUserEntity = TryCast(System.Web.HttpContext.Current.Session(Constant.SessionKeys.UserInfo), VMSUserEntity)
+        If user Is Nothing Then Return String.Empty
+        If user.userGroupCodeEntity = "UNIT" Then Return user.userBranchEntity
+        Return If(requestedUnit, String.Empty)
+    End Function
+
     <System.Web.Script.Services.ScriptMethod()>
     <System.Web.Services.WebMethod(EnableSession:=True)>
     Public Shared Function PrepareVendorChallanPrint(ByVal unit As String, ByVal depot As String, ByVal year As String, ByVal challanNo As String) As Boolean
@@ -1008,7 +1021,8 @@ z:
         Dim ReportViewer As New ReportViewer_DC
         ReportViewer.ReportFileName = AppDomain.CurrentDomain.BaseDirectory + Constant.ReportView.ReportFileLoc + Constant.ReportView.ReportName.Despatched_Advice_Report
         ReportViewer.ReportCase = Constant.ReportView.ReportCase.DespatchedAdviceRptCase
-        ReportViewer.DsptchdAdviceUnit = If(unit, String.Empty)
+        'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT M2 - a vendor (UNIT) user can print only their own unit's delivery note; SYSADMIN, HO, depot and other users are unchanged
+        ReportViewer.DsptchdAdviceUnit = OwnUnitOnly(unit)
         ReportViewer.DsptchdAdviceDepot = If(depot, String.Empty)
         ReportViewer.DsptchdAdviceFinYear = If(year, String.Empty)
         ReportViewer.DsptchdAdviceChlnNo = challan

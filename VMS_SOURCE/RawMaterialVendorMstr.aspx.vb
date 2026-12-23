@@ -89,7 +89,9 @@ Partial Class RawMaterialVendorMstr
             End If
         Catch ex As Exception
             Dim returnUrl As String = "~/ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "RawMaterialVendorMstr.btnSubmit_Click")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect(returnUrl)
         End Try
     End Sub

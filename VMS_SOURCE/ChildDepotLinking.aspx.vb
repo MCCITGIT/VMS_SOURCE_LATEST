@@ -283,7 +283,9 @@ Partial Class ChildDepotLinking
             PopulateParentDepotGridList()
         Catch ex As Exception
             Dim returnUrl As String = "~/ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "ChildDepotLinking.gvParentDepotList_PageIndexChanging")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect(returnUrl)
         End Try
     End Sub
@@ -343,7 +345,9 @@ Partial Class ChildDepotLinking
 
         Catch ex As Exception
             Dim returnurl As String = "~/exceptionpage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.Message.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.Message.ToString())
+            ErrorLog.Write(ex, "ChildDepotLinking.gvParentDepotList_RowCommand")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect(returnurl)
         End Try
         PopulateParentDepotGridList()
@@ -395,7 +399,9 @@ Partial Class ChildDepotLinking
         Catch ex As Exception
 
             sqlTrans.Rollback()
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "ChildDepotLinking.btnSubmit_Click")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
 
         Finally

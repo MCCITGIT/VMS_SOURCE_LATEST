@@ -493,7 +493,9 @@ Public Class POLinkingRequestClass
                 sqlTrans.Rollback()
             End If
             MsgID = 0
-            dispatchEntity.Message = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception; never carry its text to the screen.
+            ErrorLog.Write(ex, "POLinkingRequestClass.InsertDispatchDetails")
+            dispatchEntity.Message = ErrorLog.GenericMessage
             Throw ex
         Finally
             If (sqlConn IsNot Nothing) Then

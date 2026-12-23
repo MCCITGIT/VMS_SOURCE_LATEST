@@ -383,7 +383,9 @@ Partial Class LoadDropAddUpdate
                 sqlTrans.Rollback()
             End If
             Dim returnUrl As String = "ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.Message)
+            ErrorLog.Write(ex, "LoadDropAddUpdate.btnSubmit_Click")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             '  Server.Transfer(returnUrl)
             HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
         Finally

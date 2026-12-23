@@ -23,6 +23,10 @@ Partial Class Menu
 
     Private Sub Page_Load(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles MyBase.Load
         'Put user code to initialize the page here
+        'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT - page had no login check of its own (only the master page); same check as other protected pages
+        If Session(Constant.SessionKeys.UserInfo) Is Nothing Then
+            Response.Redirect("~/Login.aspx")
+        End If
     End Sub
 
 End Class

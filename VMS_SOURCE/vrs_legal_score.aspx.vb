@@ -568,7 +568,9 @@ Partial Class vrs_legal_score
                     If (sqlTrans IsNot Nothing) Then
                         sqlTrans.Rollback()
                     End If
-                    ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ex.Message.ToString() & "');", True)
+                    'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception on the server, show only a generic message.
+                    ErrorLog.Write(ex, "vrs_legal_score.btnConSubmit_Click")
+                    ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & ErrorLog.GenericMessage & "');", True)
                 Finally
                     If (sqlConn IsNot Nothing) Then
                         sqlConn.Close()

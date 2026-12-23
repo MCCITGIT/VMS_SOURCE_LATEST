@@ -95,6 +95,15 @@
 
                 <asp:Panel ID="pnlLocked" runat="server" CssClass="alert alert-info" Visible="false">
                     <asp:Literal ID="litLocked" runat="server" Mode="Encode"></asp:Literal>
+                    <%-- 21-12-2026 MUKESH BHAGAT: HO can open this one indent for editing again (vendor linked only some depots before its first challan) --%>
+                    <asp:Panel ID="pnlUnlockHo" runat="server" Visible="false" Style="margin-top: 8px;">
+                        <asp:TextBox ID="txtUnlockReason" runat="server" CssClass="form-control form-control-sm" MaxLength="250" placeholder="Reason (e.g. vendor linked only 2 of 5 depots)" Style="max-width: 420px; display: inline-block;"></asp:TextBox>
+                        <asp:Button ID="btnUnlock" runat="server" Text="Open for editing" CssClass="btn btn-warning btn-sm" OnClick="btnUnlock_Click" />
+                    </asp:Panel>
+                </asp:Panel>
+                <asp:Panel ID="pnlUnlocked" runat="server" CssClass="alert alert-success" Visible="false">
+                    <asp:Literal ID="litUnlocked" runat="server" Mode="Encode"></asp:Literal>
+                    <asp:Button ID="btnRelock" runat="server" Text="Lock again" CssClass="btn btn-secondary btn-sm" OnClick="btnRelock_Click" Visible="false" />
                 </asp:Panel>
 
                 <div class="table-responsive">
@@ -103,7 +112,8 @@
                             <tr class="headerGrid">
                                 <th>Depot</th>
                                 <th>Added by</th>
-                                <th style="width: 110px;">Times allowed</th>
+<%--                                <th style="width: 110px;">Times allowed</th>--%>
+                                <th style="width: 150px;" title="How many Despatch Challans this depot can make with this indent">No. of challans allowed</th>
                                 <th style="width: 260px;">Status</th>
                                 <th style="width: 90px;" class="text-center">Remove</th>
                             </tr>

@@ -147,7 +147,9 @@ Partial Class ChallanCancellationList
             End If
 
         Catch ex As Exception
-            lblErrorMessage.Text = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.Message)
+            ErrorLog.Write(ex, "ChallanCancellationList.BindGrid")
+            lblErrorMessage.Text = ErrorLog.GenericMessage
         End Try
     End Sub
 #End Region

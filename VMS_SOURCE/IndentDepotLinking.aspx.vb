@@ -152,6 +152,41 @@ Partial Class IndentDepotLinking
         Next
     End Sub
 
+    ''' <summary>Indents of the vendor on screen that HO opened for editing after a challan, by indent id.</summary>
+    Private unlockedRows As New Dictionary(Of String, DataRow)(StringComparer.OrdinalIgnoreCase)
+
+    Private Sub ReadUnlocked(ByVal unit As String)
+        unlockedRows.Clear()
+        Dim ds As DataSet = New IndentDepotLinkClass().GetUnlocked(unit)
+        If Not HasRows(ds) Then Exit Sub
+        For Each dr As DataRow In ds.Tables(0).Rows
+            unlockedRows(Convert.ToString(dr("indent_id"))) = dr
+        Next
+    End Sub
+
+    Protected Sub btnUnlock_Click(ByVal sender As Object, ByVal e As EventArgs)
+        SetUnlock("Y", txtUnlockReason.Text.Trim())
+    End Sub
+
+    Protected Sub btnRelock_Click(ByVal sender As Object, ByVal e As EventArgs)
+        SetUnlock("N", "")
+    End Sub
+
+    ''' <summary>HO only (a vendor login can never open or close its own indent).</summary>
+    Private Sub SetUnlock(ByVal openYN As String, ByVal reason As String)
+        If IsVendor OrElse PickedIndent = "" OrElse PickedUnit = "" Then Exit Sub
+        Try
+            Dim row As DataRow = New IndentDepotLinkClass().SetUnlock(PickedUnit, PickedIndent, openYN, reason, Convert.ToString(userInfo.userIDEntity)).Tables(0).Rows(0)
+            Dim ok As Boolean = Convert.ToInt32(row("status")) = 1
+            txtUnlockReason.Text = ""
+            BindDetail()
+            BindList()
+            RmActionPopup.Show(Me, Convert.ToString(row("message")), ok)
+        Catch ex As Exception
+            ShowProblem("The change could not be saved.", ex)
+        End Try
+    End Sub
+
     ''' <summary>True while a challan that counts uses the indent on screen: nothing can be changed.</summary>
     Private frozen As Boolean
 
@@ -163,6 +198,7 @@ Partial Class IndentDepotLinking
 
     ''' <summary>True when nothing can be changed any more: a challan was made with the indent, or it is not active. The list then shows View instead of the link icon.</summary>
     Protected Function IsClosed(ByVal indentId As Object, ByVal usedBy As Object) As Boolean
+        If unlockedRows.ContainsKey(Convert.ToString(indentId)) AndAlso Not IsDisabled(indentId) Then Return False          ' 21-12-2026: HO opened it for editing
         Return IsDisabled(indentId) OrElse (Not IsDBNull(usedBy) AndAlso Convert.ToString(usedBy).Trim() <> "")
     End Function
 
@@ -227,6 +263,7 @@ Partial Class IndentDepotLinking
                                                                If(picked, CType(Nothing, Date?), ReadDate(txtFrom.Text)),
                                                                If(picked, CType(Nothing, Date?), ReadDate(txtTo.Text)))
         ReadDisabled(UnitCode)
+        ReadUnlocked(UnitCode)
         ReadLimits(UnitCode)
         Dim src As DataTable = If(ds IsNot Nothing AndAlso ds.Tables.Count > 0, ds.Tables(0), New DataTable())
         Dim shown As DataTable = src.Clone()
@@ -308,8 +345,21 @@ Partial Class IndentDepotLinking
                 Next
             End If
         Next
-        pnlLocked.Visible = frozen AndAlso Not off
-        If frozen Then litLocked.Text = "A despatch challan has already been made with this indent (challan " & String.Join(", ", challans) & "), so its depots and Times allowed can no longer be changed."
+        ' 21-12-2026: HO can open one indent for editing again after a challan (indent_depot_unlock); the vendor then edits it like an unused one
+        ReadUnlocked(PickedUnit)
+        Dim openedRow As DataRow = Nothing
+        Dim opened As Boolean = frozen AndAlso unlockedRows.TryGetValue(PickedIndent, openedRow)
+        pnlUnlocked.Visible = opened
+        btnRelock.Visible = opened AndAlso Not IsVendor
+        If opened Then
+            litUnlocked.Text = "HO has opened this indent for editing (" & Convert.ToString(openedRow("unlocked_by")) & ", " & Convert.ToDateTime(openedRow("unlocked_on")).ToString("dd-MMM-yyyy HH:mm", CultureInfo.InvariantCulture) &
+                               If(Convert.ToString(openedRow("reason")).Trim() = "", "", " - " & Convert.ToString(openedRow("reason")).Trim()) &
+                               "). Depots can be added and Times allowed changed; a depot that already has a challan cannot be removed. "
+        End If
+        pnlLocked.Visible = frozen AndAlso Not opened AndAlso (Not off OrElse Not IsVendor)
+        pnlUnlockHo.Visible = frozen AndAlso Not opened AndAlso Not IsVendor
+        If frozen AndAlso Not opened Then litLocked.Text = "A despatch challan has already been made with this indent (challan " & String.Join(", ", challans) & "), so its depots and Times allowed can no longer be changed."
+        If opened Then frozen = False
         divAdd.Visible = Not (off OrElse frozen)
         btnSave.Visible = Not (off OrElse frozen)
         If off Then
@@ -370,8 +420,10 @@ Partial Class IndentDepotLinking
         Dim st As Label = CType(e.Item.FindControl("lblStatus"), Label)
         Dim full As Boolean = used AndAlso usedCount >= maxUse
         If used Then
-            st.Text = If(full, "Used ", "Open - used ") & usedCount.ToString(CultureInfo.InvariantCulture) & " of " &
-                      maxUse.ToString(CultureInfo.InvariantCulture) & " - challan " & Convert.ToString(r("challan_nos"))
+            'st.Text = If(full, "Used ", "Open - used ") & usedCount.ToString(CultureInfo.InvariantCulture) & " of " &
+            '          maxUse.ToString(CultureInfo.InvariantCulture) & " - challan " & Convert.ToString(r("challan_nos"))
+            st.Text = If(full, "All ", "Open - ") & usedCount.ToString(CultureInfo.InvariantCulture) & " of " &
+          maxUse.ToString(CultureInfo.InvariantCulture) & " challans used - challan no. " & Convert.ToString(r("challan_nos"))
         Else
             st.Text = "Open"
         End If
@@ -474,7 +526,9 @@ Partial Class IndentDepotLinking
 
     ''' <summary>Generic text for users; the technical detail only when the site runs with compilation debug="true".</summary>
     Private Sub ShowProblem(ByVal text As String, ByVal ex As Exception)
-        If HttpContext.Current IsNot Nothing AndAlso HttpContext.Current.IsDebuggingEnabled Then text &= " [" & ex.Message & "]"
+        'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - never add ex.Message to the popup (UAT runs debug="true"); log it instead
+        'If HttpContext.Current IsNot Nothing AndAlso HttpContext.Current.IsDebuggingEnabled Then text &= " [" & ex.Message & "]"
+        ErrorLog.Write(ex, "IndentDepotLinking.ShowProblem")
         RmActionPopup.Show(Me, text, False)
     End Sub
 End Class

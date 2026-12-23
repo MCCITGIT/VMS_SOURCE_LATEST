@@ -203,7 +203,13 @@ Partial Class GrnUpload
                 lines = ReadLines(ms, blankRows)
             End Using
         Catch ex As InvalidDataException
-            ShowMessage(ex.Message, False)
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - show only our own template messages; a library error is logged and gets the normal "could not be read" text (was ex.Message)
+            If ex.Message = MsgNoHeaderRow OrElse ex.Message = MsgNoColumns Then
+                ShowMessage(ex.Message, False)
+            Else
+                ErrorLog.Write(ex, "GrnUpload.btnCheck_Click")
+                ShowMessage("The file could not be read. Please use the downloaded template (.xlsx) without changing its columns.", False)
+            End If
             Return
         Catch ex As Exception
             ShowMessage("The file could not be read. Please use the downloaded template (.xlsx) without changing its columns.", False)
@@ -225,12 +231,17 @@ Partial Class GrnUpload
         End Try
     End Sub
 
+    'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - the only exception texts this page may show to the user
+    Private Const MsgNoHeaderRow As String = "The first row of the sheet must be the header row of the template."
+    Private Const MsgNoColumns As String = "The columns 'Row Key', 'GRN No' and 'GRN Date' were not found in the first row. Please use the downloaded template."
+
     'Reads the template. Rows with both GRN No and GRN Date blank are skipped (counted in blankRows).
     Private Function ReadLines(ByVal stream As Stream, ByRef blankRows As Integer) As DataTable
         Dim wb As IWorkbook = WorkbookFactory.Create(stream)
         Dim sh As ISheet = wb.GetSheetAt(0)
         Dim head As IRow = sh.GetRow(0)
-        If head Is Nothing Then Throw New InvalidDataException("The first row of the sheet must be the header row of the template.")
+        'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - same texts, now constants (see MsgNoHeaderRow / MsgNoColumns)
+        If head Is Nothing Then Throw New InvalidDataException(MsgNoHeaderRow)
 
         Dim colKey As Integer = -1, colNo As Integer = -1, colDate As Integer = -1
         For i As Integer = 0 To head.LastCellNum - 1
@@ -240,7 +251,7 @@ Partial Class GrnUpload
             If h.StartsWith("grn date") Then colDate = i
         Next
         If colKey < 0 OrElse colNo < 0 OrElse colDate < 0 Then
-            Throw New InvalidDataException("The columns 'Row Key', 'GRN No' and 'GRN Date' were not found in the first row. Please use the downloaded template.")
+            Throw New InvalidDataException(MsgNoColumns)
         End If
 
         Dim dt As DataTable = POLinkingRequestClass.NewGrnUploadLineTable()

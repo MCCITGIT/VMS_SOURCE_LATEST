@@ -139,7 +139,9 @@ Partial Class BulkRawMaterialReceiptDtls
             SetReceiptMode(False)
         Catch ex As Exception
             Dim returnUrl As String = "~/ExceptionPage.aspx"
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "BulkRawMaterialReceiptDtls.BindData")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect(returnUrl)
         End Try
     End Sub
@@ -222,7 +224,9 @@ Partial Class BulkRawMaterialReceiptDtls
             lblErrorMessage.Text = String.Empty
             SetReceiptMode(True)
         Catch ex As Exception
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "BulkRawMaterialReceiptDtls.BindReceivedView")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect("~/ExceptionPage.aspx")
         End Try
     End Sub
@@ -397,7 +401,9 @@ Partial Class BulkRawMaterialReceiptDtls
 
             mpAdjust.Show()
         Catch ex As Exception
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "BulkRawMaterialReceiptDtls.gvVendorRawMat_RowCommand")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect("~/ExceptionPage.aspx")
         End Try
     End Sub
@@ -532,7 +538,9 @@ Partial Class BulkRawMaterialReceiptDtls
             populateLocator(ddlLocatorPop)
             mpAdjust.Show()
         Catch ex As Exception
-            Session(Constant.SessionKeys.ErrMessage) = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.Message)
+            ErrorLog.Write(ex, "BulkRawMaterialReceiptDtls.ddlSubInventoryPop_SelectedIndexChanged")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect("~/ExceptionPage.aspx")
         End Try
     End Sub
@@ -715,7 +723,9 @@ Partial Class BulkRawMaterialReceiptDtls
                 ShowSubmitMessage("Receive not Successful. Contact Administrator.", False)
             End If
         Catch ex As Exception
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "BulkRawMaterialReceiptDtls.btnSubmit_Click")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect("~/ExceptionPage.aspx")
         Finally
             btnSubmit.Enabled = True

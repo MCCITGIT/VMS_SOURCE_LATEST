@@ -30,12 +30,35 @@ Partial Class ReportViewer
 
     'End Sub
 
+    'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT M2 - set when the request is redirected to Login, so no page body is sent
+    Private skipRender As Boolean = False
+
+    Protected Overrides Sub Render(ByVal writer As System.Web.UI.HtmlTextWriter)
+        'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT M2 - send nothing after a redirect to Login
+        If skipRender Then Return
+        MyBase.Render(writer)
+    End Sub
+
     Protected Sub Page_Load(ByVal sender As Object, ByVal e As System.EventArgs) Handles Me.Load
+        'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT M2 (CWE-306) - report viewer needs a logged-in user, same check as other protected pages
+        If Session(Constant.SessionKeys.UserInfo) Is Nothing Then
+            skipRender = True
+            Response.Redirect("~/Login.aspx", False)
+            Context.ApplicationInstance.CompleteRequest()
+            Return
+        End If
+
         Try
             Dim DatasetClear As Boolean
 
             Dim Ds As Reports = New Reports
             Dim Reportviewer As New ReportViewer_DC
+
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT M2 - report settings now live in this user's session; none means the report was not opened from its page (or the session expired)
+            If String.IsNullOrEmpty(Reportviewer.ReportFileName) Then
+                Label1.Text = "Please open the report again from its page."
+                Return
+            End If
 
             'commented by Rohan on trial basis to crystal report blank screen problem on 24/06/2011
             'Dim report As New ReportDocument
@@ -334,8 +357,13 @@ Partial Class ReportViewer
             End If
 
 
+        Catch ex As System.Threading.ThreadAbortException
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT M2 - Response.Redirect / ExportToHttpResponse end the response this way; not an error (re-thrown automatically)
         Catch ex As Exception
-            Label1.Text = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT M2 - log the error, do not show the stack trace to the user
+            'Label1.Text = ex.ToString()
+            ErrorLog.Write(ex, "ReportViewer.Page_Load")
+            Label1.Text = ErrorLog.GenericMessage
         End Try
 
     End Sub

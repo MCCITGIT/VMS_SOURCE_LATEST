@@ -40,6 +40,7 @@ Public Class InvoiceOcrExtractHandler
 
     Public Sub ProcessRequest(context As HttpContext) Implements IHttpHandler.ProcessRequest
         context.Response.ContentType = "application/json"
+        context.Response.TrySkipIisCustomErrors = True   ' Modified-by MUKESH BHAGAT on 22-12-2026 : keep our JSON error text (400/422/502) instead of the IIS error page
         context.Response.Cache.SetCacheability(HttpCacheability.NoCache)
 
         Try
@@ -122,15 +123,21 @@ Public Class InvoiceOcrExtractHandler
                 End Using
             End If
 
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - the OCR API error body and the exception text
+            'are logged on the server only; the browser gets a generic message (status codes unchanged).
             If Not String.IsNullOrWhiteSpace(errBody) Then
+                ErrorLog.Write(New Exception("Invoice OCR API error body: " & errBody, ex), "InvoiceOcrExtractHandler.ProcessRequest")
                 context.Response.StatusCode = 502
-                context.Response.Write(errBody)
+                WriteJson(context, False, "Invoice OCR service is not available right now. " & ErrorLog.GenericMessage, Nothing)
             Else
-                WriteJson(context, False, "Invoice OCR API call failed: " & ex.Message, Nothing)
+                ErrorLog.Write(ex, "InvoiceOcrExtractHandler.ProcessRequest")
+                WriteJson(context, False, "Invoice OCR service is not available right now. " & ErrorLog.GenericMessage, Nothing)
                 context.Response.StatusCode = 502
             End If
         Catch ex As Exception
-            WriteJson(context, False, "Invoice OCR processing failed: " & ex.Message, Nothing)
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, return only a generic message.
+            ErrorLog.Write(ex, "InvoiceOcrExtractHandler.ProcessRequest")
+            WriteJson(context, False, "Invoice OCR processing failed. " & ErrorLog.GenericMessage, Nothing)
             context.Response.StatusCode = 500
         End Try
     End Sub

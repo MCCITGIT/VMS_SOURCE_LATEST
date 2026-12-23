@@ -51,7 +51,9 @@ Partial Class OpcRawMaterialCreationList
             hdnRmType.Value = ddlItemType.SelectedValue
             hdnRmIsUnit.Value = If(IsUnitUser(), "1", "0")
         Catch ex As Exception
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "OpcRawMaterialCreationList.BindData")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             Response.Redirect("~/ExceptionPage.aspx")
         End Try
     End Sub

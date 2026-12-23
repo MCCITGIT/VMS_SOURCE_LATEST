@@ -26,7 +26,9 @@ Partial Class SupportOverrides
                 ApplyTypeRules()
                 BindGrid()
             Catch ex As Exception
-                lblErrorMessage.Text = "Page could not load: " & ex.Message
+                'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, show only a generic message.
+                ErrorLog.Write(ex, "SupportOverrides.Page_Load")
+                lblErrorMessage.Text = "Page could not load. " & ErrorLog.GenericMessage
             End Try
         End If
     End Sub
@@ -39,7 +41,9 @@ Partial Class SupportOverrides
             userOk = SupportOverrideClass.CanOpenSupportPage(userInfo.userIDEntity)
             listed = SupportOverrideClass.GetValue(SupportOverrideClass.SUPPORT_PAGE_USERS, "<no active row>")
         Catch ex As Exception
-            listed = "<error reading overrides: " & ex.Message & ">"
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, do not show its text.
+            ErrorLog.Write(ex, "SupportOverrides.CheckAccess")
+            listed = "<error reading overrides>"
         End Try
         If groupOk AndAlso userOk Then Return True
         pnlContent.Visible = False
@@ -114,7 +118,9 @@ Partial Class SupportOverrides
             gvList.DataSource = If(ds IsNot Nothing AndAlso ds.Tables.Count > 0, ds.Tables(0), Nothing)
         Catch ex As Exception
             gvList.DataSource = Nothing
-            lblErrorMessage.Text = "Override table not available: " & ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the exception, do not show its text.
+            ErrorLog.Write(ex, "SupportOverrides.BindGrid")
+            lblErrorMessage.Text = "Override table not available. " & ErrorLog.GenericMessage
         End Try
         gvList.DataBind()
     End Sub
@@ -166,7 +172,16 @@ Partial Class SupportOverrides
                 lblErrorMessage.Text = "Unable to save. Please try again."
             End If
         Catch ex As Exception
-            lblErrorMessage.Text = ex.Message
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - only the business messages raised by
+            'support_override_save (RAISERROR text, error number 50000) are shown; anything else is logged and
+            'the user gets the generic message.
+            Dim sqlEx As System.Data.SqlClient.SqlException = TryCast(ex, System.Data.SqlClient.SqlException)
+            If sqlEx IsNot Nothing AndAlso sqlEx.Number = 50000 Then
+                lblErrorMessage.Text = sqlEx.Message
+            Else
+                ErrorLog.Write(ex, "SupportOverrides.btnSave_Click")
+                lblErrorMessage.Text = ErrorLog.GenericMessage
+            End If
         End Try
     End Sub
 

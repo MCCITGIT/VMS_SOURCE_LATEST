@@ -91,6 +91,17 @@
                                                 </div>
                                             </div>
                                         </div>
+                                        <%-- Modified-by MUKESH BHAGAT on 21-12-2026 : VAPT point 3 - captcha --%>
+                                        <div class="col-md-12">
+                                            <div class="form-group mt-2">
+                                                <label class="form-control-label">Enter the code shown:<span class="mandatory">*</span></label>
+                                                <div class="d-flex align-items-center" style="gap:8px">
+                                                    <img id="imgCaptcha" src="LoginCaptcha.ashx" alt="Captcha" width="150" height="46" style="border:1px solid #ddd;border-radius:4px" />
+                                                    <a href="#" onclick="document.getElementById('imgCaptcha').src='LoginCaptcha.ashx?r='+new Date().getTime();return false;" title="Show another code">&#x21bb; New code</a>
+                                                </div>
+                                                <asp:TextBox ID="txtCaptcha" MaxLength="5" class="form-control mt-1" runat="server" autocomplete="off" placeholder="Enter code..."></asp:TextBox>
+                                            </div>
+                                        </div>
                                         <div class="col-md-12">
                                             <div class="form-group">
                                                 <a href="ChangePasswordLink_New.aspx" class="changPw">Change Password ?</a>
@@ -99,11 +110,34 @@
                                         <div class="col-md-12">
                                             <asp:Button ID="imgbtnLogin" runat="server" Text="Login" CssClass="btn btn-primary loginBtnView" />
                                             <asp:Label ID="lblError" CssClass="errormsg" Visible="true" runat="server"></asp:Label>
+                                            <%-- Modified-by MUKESH BHAGAT on 22-12-2026 : countdown shown as a clear warning box (was an xx-small red line) --%>
+                                        <div id="divLockMsg" role="alert" style="display:none;width:100%;margin-top:12px;padding:12px 14px;border:1px solid #f5c2c0;border-left:5px solid #d32f2f;border-radius:8px;background:#fdecea;color:#b71c1c;font-family:inherit;font-size:15px;font-weight:600;line-height:1.4;text-align:center;"></div>
                                         </div>
                                         <asp:HiddenField ID="hdnNavgr" runat="server" />
                                         <span id="UsrErrMsg" class="errormsg"></span>
                                         <asp:Label ID="lblErrorMessage" Visible="false" runat="server" CssClass="errormsg"></asp:Label>
+                                        <%-- Modified-by MUKESH BHAGAT on 21-12-2026 : VAPT point 3 - lockout countdown (seconds come from the server) --%>
+                                        <asp:HiddenField ID="hdnLockSeconds" runat="server" Value="0" />
                                     </div>
+                                    <script type="text/javascript">
+                                        (function () {
+                                            var left = parseInt(document.getElementById('<%= hdnLockSeconds.ClientID %>').value, 10) || 0;
+                                            if (left <= 0) return;
+                                            var btn = document.getElementById('<%= imgbtnLogin.ClientID %>');
+                                            var box = document.getElementById('divLockMsg');
+                                            var end = Date.now() + left * 1000;
+                                            function pad(n) { return (n < 10 ? '0' : '') + n; }
+                                            function tick() {
+                                                var s = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+                                                if (s <= 0) { box.style.display = 'none'; btn.disabled = false; return; }
+                                                box.style.display = 'block';
+                                                box.innerHTML = '&#9888; Too many failed attempts.<br/>Login is locked. Try again in <span style="font-size:22px;font-weight:700;letter-spacing:1px;">' + pad(Math.floor(s / 60)) + ':' + pad(s % 60) + '</span>';
+                                                btn.disabled = true;
+                                                setTimeout(tick, 500);
+                                            }
+                                            tick();
+                                        })();
+                                    </script>
                                 </div>
                                 <div class="supportLink">
                                     <ul>
@@ -139,6 +173,29 @@
             </div>
             <p class="dclimCont" id="notice_content">Use of this system is restricted to Authorized Users only. This computer system is a private property of the company and may only be used those individuals authorized by the company management in accordance with Management and Computer Consultants, system policies. Unauthorized, illegal or improper use of this system may result in disciplinary action against the violators and may also lead to criminal prosecution. All the users of this computer system should be aware that any information placed in the system is subject to close monitoring and is not subject to any expectation of privacy. By accessing this system, the User Agrees to The Terms &amp; Conditions of the firm.</p>
         </div>
+        <%-- Modified-by MUKESH BHAGAT on 22-12-2026 : login messages shown as a pop-up (was a small red line under the button) --%>
+        <div id="vmsMsgOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center;">
+            <div role="alertdialog" aria-modal="true" aria-labelledby="vmsMsgTitle" style="background:#fff;border-radius:10px;max-width:380px;width:90%;padding:24px 22px 18px;box-shadow:0 8px 30px rgba(0,0,0,.25);text-align:center;font-family:inherit;">
+                <div style="width:46px;height:46px;border-radius:50%;background:#fdecea;color:#c62828;font-size:26px;line-height:46px;margin:0 auto 10px;font-weight:700;">!</div>
+                <div id="vmsMsgTitle" style="font-size:17px;font-weight:600;color:#222;margin-bottom:6px;">Login</div>
+                <div id="vmsMsgText" style="font-size:14px;color:#444;margin-bottom:18px;"></div>
+                <button type="button" id="vmsMsgOk" class="btn btn-primary" style="min-width:110px;" onclick="vmsCloseLoginPopup()">OK</button>
+            </div>
+        </div>
+        <script type="text/javascript">
+            function vmsLoginPopup(msg) {
+                document.getElementById("vmsMsgText").textContent = msg;
+                document.getElementById("vmsMsgOverlay").style.display = "flex";
+                document.getElementById("vmsMsgOk").focus();
+            }
+            function vmsCloseLoginPopup() {
+                document.getElementById("vmsMsgOverlay").style.display = "none";
+                var c = document.getElementById("<%= txtCaptcha.ClientID %>"); if (c) { c.value = ""; }
+            }
+            document.addEventListener("keydown", function (e) {
+                if (document.getElementById("vmsMsgOverlay").style.display === "flex" && (e.key === "Escape" || e.key === "Enter")) { e.preventDefault(); vmsCloseLoginPopup(); }
+            });
+        </script>
     </form>
 </body>
 </html>

@@ -840,7 +840,9 @@ Partial Class TestCaseResultUpload
             If (sqlTrans IsNot Nothing) Then
                 sqlTrans.Rollback()
             End If
-            Session(Constant.SessionKeys.ErrMessage) = ex.ToString()
+            'Modified-by MUKESH BHAGAT on 22-12-2026 : VAPT point 6 - log the error on the server, show only a generic message (was ex.ToString())
+            ErrorLog.Write(ex, "TestCaseResultUpload.SubmitBulkData")
+            Session(Constant.SessionKeys.ErrMessage) = ErrorLog.GenericMessage
             HttpContext.Current.Server.Transfer("~/ExceptionPage.aspx")
         Finally
             If (sqlConn IsNot Nothing) Then
