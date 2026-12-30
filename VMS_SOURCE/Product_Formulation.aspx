@@ -377,6 +377,11 @@
         .pf-vp-list td { padding: 2px 6px; font-size: 13px; }
         .pf-vp-list td label { margin: 0 0 0 4px; font-weight: 400; cursor: pointer; }
         .pf-ready { margin: 10px 0 0 30px; padding: 8px 12px; border-radius: 6px; background: #f4f7fa; border: 1px solid #d6dde5; font-size: 13px; }
+        .pf-copy-wrap { position: relative; display: inline-block; width: 420px; max-width: 100%; vertical-align: middle; }
+        .pf-copy-list { display: none; position: absolute; z-index: 50; left: 0; right: 0; max-height: 220px; overflow-y: auto; background: #fff; border: 1px solid #c5ced8; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.15); font-size: 13px; }
+        .pf-copy-list div { padding: 5px 10px; cursor: pointer; }
+        .pf-copy-list div:hover { background: #e8f0f8; }
+        .pf-copy-list .pf-copy-none { color: #777; cursor: default; }
         .pf-ready span { margin-right: 18px; white-space: nowrap; }
         .pf-ready .ok { color: #1b7a3d; font-weight: 600; }
         .pf-ready .todo { color: #a15c00; font-weight: 600; }
@@ -1159,6 +1164,47 @@
             }
             setInterval(pfStdReady, 700); document.addEventListener('change', function (e) { if (e.target && e.target.type === 'checkbox') pfStdReady(); });          /* the box does not exist yet when this script runs: pfStdReady returns when it is missing */
 
+            /* Modified by MUKESH BHAGAT 23-Dec-2026: 'Start from' is a search box - matches are listed only after 3 letters are typed. The drop-down stays (hidden) and carries the value. */
+            function pfCopyBox() {
+                var sel = document.getElementById('ddlStdCopyFrom'); if (!sel || sel.getAttribute('data-pf')) return;
+                sel.setAttribute('data-pf', '1'); sel.style.display = 'none';
+                var wrap = document.createElement('div'); wrap.className = 'pf-copy-wrap';
+                var box = document.createElement('input'); box.type = 'text'; box.id = 'pfCopyText'; box.className = 'form-control'; box.placeholder = 'Type 3+ letters'; box.autocomplete = 'off';
+                var list = document.createElement('div'); list.className = 'pf-copy-list';
+                wrap.appendChild(box); wrap.appendChild(list); sel.parentNode.insertBefore(wrap, sel);
+                var o = sel.options[sel.selectedIndex];
+                if (sel.selectedIndex > 0 && o.value !== '#NONE') { box.value = o.text; box.setAttribute('data-picked', '1'); }
+                function pick(opt) { sel.value = opt.value; box.value = opt.text; box.setAttribute('data-picked', '1'); list.style.display = 'none'; }
+                function matches() {
+                    var q = box.value.replace(/^\s+|\s+$/g, '').toLowerCase(), r = [], i;
+                    if (q.length < 3) return null;
+                    for (i = 0; i < sel.options.length; i++) if (sel.options[i].value !== '#NONE' && sel.options[i].text.toLowerCase().indexOf(q) >= 0) r.push(sel.options[i]);
+                    return r;
+                }
+                box.addEventListener('input', function () {
+                    box.removeAttribute('data-picked'); list.innerHTML = '';
+                    var r = matches(); if (r === null) { list.style.display = 'none'; return; }
+                    r.forEach(function (opt) {
+                        var d = document.createElement('div'); d.textContent = opt.text;
+                        d.addEventListener('mousedown', function (e) { e.preventDefault(); pick(opt); });
+                        list.appendChild(d);
+                    });
+                    if (!r.length) { var none = document.createElement('div'); none.className = 'pf-copy-none'; none.textContent = 'No formulation found for this product.'; list.appendChild(none); }
+                    list.style.display = 'block';
+                });
+                box.addEventListener('keydown', function (e) {
+                    if (e.key === 'Escape') list.style.display = 'none';
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault(); var r = matches(); if (r && r.length && list.style.display === 'block') pick(r[0]);
+                });
+                box.addEventListener('blur', function () { list.style.display = 'none'; });
+            }
+            function pfCopyCheck() {
+                var box = document.getElementById('pfCopyText'); if (!box || box.getAttribute('data-picked')) return true;
+                box.focus(); box.placeholder = 'Type 3+ letters and pick from the list'; box.value = ''; return false;
+            }
+            setInterval(pfCopyBox, 500);
+
             function validateStdSave() {
                 var hasError = false;
                 clearFormulationValidation();
@@ -1889,10 +1935,10 @@
                         <asp:Button ID="btnStdVendorCopy" runat="server" ClientIDMode="Static" Visible="false" Text="Copy" CausesValidation="false" OnClick="btnStdVendorCopy_Click" />
                         <asp:Button ID="btnStdVendorRemove" runat="server" ClientIDMode="Static" Visible="false" Text="Remove" CausesValidation="false" OnClick="btnStdVendorRemove_Click" />
                         <div class="pf-step" style="margin-top: 0;"><span class="pf-step-no">2</span> Start from <span class="pf-muted">- optional</span></div>
-                        <div class="pf-muted" style="margin: 0 0 6px 30px;">Typing the raw materials yourself? Skip this step. To start from a formulation that already exists, pick it and press Load; then change it in step 3 if you need to. Nothing is stored until you save in step 4.</div>
+                        <div class="pf-muted" style="margin: 0 0 6px 30px;">Typing the raw materials yourself? Skip this step. To start from a formulation that already exists, type 3 letters of its name, pick it and press Load; then change it in step 3 if you need to. Nothing is stored until you save in step 4.</div>
                         <div style="margin-left: 30px;">
                             <asp:DropDownList ID="ddlStdCopyFrom" runat="server" ClientIDMode="Static" CssClass="form-control" Style="max-width: 420px; display: inline-block;"></asp:DropDownList>
-                            <asp:Button ID="btnStdCopyFrom" runat="server" ClientIDMode="Static" Text="Load" CssClass="pf-btn pf-btn-primary" CausesValidation="false" OnClick="btnStdCopyFrom_Click" />
+                            <asp:Button ID="btnStdCopyFrom" runat="server" ClientIDMode="Static" Text="Load" CssClass="pf-btn pf-btn-primary" CausesValidation="false" OnClick="btnStdCopyFrom_Click" OnClientClick="return pfCopyCheck();" />
                         </div>
                     </asp:Panel>
 

@@ -1741,7 +1741,7 @@
             if (btn && !btn.getAttribute('data-ocr-bound')) {
                 btn.setAttribute('data-ocr-bound', '1');
                 btn.addEventListener('click', function (e) {
-                    if (ocrPassThrough) { ocrPassThrough = false; return; }   // continuing after a passed check
+                    if (ocrPassThrough) { ocrPassThrough = false; ocrShowSaving(e); return; }   // continuing after a passed check
 
                     // new challan + no file chosen (never chosen, or cleared by a rejected bill / refresh) -> do not save
                     if (IS_NEW_CHALLAN && !invoiceFileSelected()) {
@@ -1759,6 +1759,7 @@
 
                     var fileUpload = ocrEl('<%= sch_fld1.ClientID %>');
                     if (!fileUpload || !fileUpload.files || fileUpload.files.length === 0) {
+                        ocrShowSaving(e);
                         return;                                               // no new bill -> existing behaviour
                     }
 
@@ -1781,6 +1782,17 @@
                 });
             }
             ocrBindInvalidators();
+        }
+
+        // Modified-by MUKESH BHAGAT on 30-12-2026 : the server may read the bill again for the freight (a scanned bill can
+        // take over a minute), so cover the page while the save runs. Nothing is shown when the form check stopped the
+        // submit. The buttons are not disabled: a disabled Submit would not reach the server.
+        function ocrShowSaving(e) {
+            setTimeout(function () {
+                if (e.defaultPrevented) { return; }
+                var loader = ocrEl('divOcrLoader');
+                if (loader) { loader.style.display = 'flex'; }
+            }, 0);
         }
 
         function ocrContinueSubmit(btn) {
