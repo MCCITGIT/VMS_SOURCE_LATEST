@@ -142,6 +142,30 @@ Public Class InvoiceOcrExtractHandler
         End Try
     End Sub
 
+    'Modified-by MUKESH BHAGAT on 30-12-2026 : freight charged on a bill, read on the server. The challan page calls it before
+    'rejecting an invoice as higher than the PO total, because the freight sent by the browser is missing when its OCR read
+    'timed out or failed, and when a saved challan is edited without choosing the PDF again.
+    'Nothing = the bill could not be read; 0 = the bill was read and shows no freight.
+    Public Shared Function ReadFreight(fileBytes As Byte(), fileName As String, timeoutMs As Integer) As Decimal?
+        Try
+            If fileBytes Is Nothing OrElse fileBytes.Length = 0 Then Return Nothing
+            If Not String.Equals(Path.GetExtension(fileName), ".pdf", StringComparison.OrdinalIgnoreCase) Then Return Nothing
+
+            Dim json As String = PostMultipartToOcrApi(DefaultInvoiceOcrApiUrl, GetOcrApiKey(), "invoice.pdf", "application/pdf", fileBytes, timeoutMs)
+            Dim apiResult As Dictionary(Of String, Object) = New JavaScriptSerializer().Deserialize(Of Dictionary(Of String, Object))(json)
+            If Not GetBool(apiResult, "success") Then Return Nothing
+            If apiResult.ContainsKey("is_invoice") AndAlso Not GetBool(apiResult, "is_invoice") Then Return Nothing
+
+            Dim freight As Decimal = 0
+            Dim freightText As String = Convert.ToString(GetNested(apiResult, "tax", "freight_amount"), System.Globalization.CultureInfo.InvariantCulture)
+            If Decimal.TryParse(freightText, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, freight) AndAlso freight > 0 Then Return freight
+            Return 0D
+        Catch ex As Exception
+            ErrorLog.Write(ex, "InvoiceOcrExtractHandler.ReadFreight")
+            Return Nothing
+        End Try
+    End Function
+
     'Modified-by MUKESH BHAGAT on 27-08-2026 : helpers for the structured AI response.
     Private Shared Function GetBool(dict As Dictionary(Of String, Object), key As String) As Boolean
         If dict Is Nothing OrElse Not dict.ContainsKey(key) OrElse dict(key) Is Nothing Then
@@ -218,7 +242,7 @@ Public Class InvoiceOcrExtractHandler
         Return If(apiKey, String.Empty).Trim()
     End Function
 
-    Private Shared Function PostMultipartToOcrApi(apiUrl As String, apiKey As String, fileName As String, contentType As String, fileBytes As Byte()) As String
+    Private Shared Function PostMultipartToOcrApi(apiUrl As String, apiKey As String, fileName As String, contentType As String, fileBytes As Byte(), Optional timeoutMs As Integer = 120000) As String
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 Or SecurityProtocolType.Tls11 Or SecurityProtocolType.Tls
 
         Dim boundary As String = "----InvoiceOcrBoundary" & DateTime.UtcNow.Ticks.ToString("x")
@@ -226,8 +250,8 @@ Public Class InvoiceOcrExtractHandler
         request.Method = "POST"
         request.Accept = "application/json"
         request.ContentType = "multipart/form-data; boundary=" & boundary
-        request.Timeout = 120000
-        request.ReadWriteTimeout = 120000
+        request.Timeout = timeoutMs
+        request.ReadWriteTimeout = timeoutMs
 
         If Not String.IsNullOrWhiteSpace(apiKey) Then
             request.Headers.Add("X-API-Key", apiKey.Trim())

@@ -53,6 +53,38 @@
             }
         }
     </script>
+    <%-- Modified-by MUKESH BHAGAT on 28-12-2026 : mobile friendly login - on phones / short screens the page scrolls and the disclaimer
+         sits below the form (it was fixed over the captcha and the Login button). Kept in the page so phones do not use an old cached css file. --%>
+    <style type="text/css">
+        @media (max-width: 768px), (max-height: 640px) {
+            body.loginBg { height: auto; min-height: 100vh; }
+            .loginFullBody { position: static; width: 100%; height: auto; padding: 12px 0; }
+            .loginCBox { min-height: 0; margin-bottom: 0; }
+            .loginFormArea { padding-bottom: 12px; }
+            .copyRight { position: static; padding: 4px 10px 12px; }
+            .transBg { position: static; }
+        }
+
+        @media (max-width: 768px), (max-width: 991px) and (max-height: 500px) {
+            /* phone held sideways : same single column as upright */
+            .mobDisplyNan { display: none; }
+            .loginCBox .col-md-5 { flex: 0 0 100%; max-width: 100%; }
+            .loginCBox { max-width: 460px; width: calc(100% - 20px); border-radius: 16px; background-color: rgba(255, 255, 255, 0.85); }
+            .loginFormArea { padding: 14px 12px 8px; }
+            #register { width: 100%; }
+            .vmsLogo { height: 64px; }
+            .vmsSubTitle { margin-bottom: 12px; }
+            /* 16px stops the iPhone from zooming in when a box is tapped */
+            #register .form-control { font-size: 16px; height: 44px; }
+            .pwShowHideIcon { top: 41px; padding: 10px 6px; right: 2px; }
+            #imgCaptcha { display: block; flex: 0 0 auto; width: 150px; height: 46px; }
+            #lnkNewCode { padding: 12px 6px; font-size: 14px; white-space: nowrap; }
+            .changPw { padding: 6px 0; font-size: 14px; }
+            .loginBtnView { min-height: 46px; font-size: 16px; }
+            .supportLink ul { margin-top: 14px; }
+            .supportLink ul li a { display: inline-block; padding: 8px 0; }
+        }
+    </style>
 </head>
 <body class="loginBg">
     <form id="form1" runat="server">
@@ -97,7 +129,7 @@
                                                 <label class="form-control-label">Enter the code shown:<span class="mandatory">*</span></label>
                                                 <div class="d-flex align-items-center" style="gap:8px">
                                                     <img id="imgCaptcha" src="LoginCaptcha.ashx" alt="Captcha" width="150" height="46" style="border:1px solid #ddd;border-radius:4px" />
-                                                    <a href="#" onclick="document.getElementById('imgCaptcha').src='LoginCaptcha.ashx?r='+new Date().getTime();return false;" title="Show another code">&#x21bb; New code</a>
+                                                    <a id="lnkNewCode" href="#" onclick="document.getElementById('imgCaptcha').src='LoginCaptcha.ashx?r='+new Date().getTime();return false;" title="Show another code">&#x21bb; New code</a>
                                                 </div>
                                                 <asp:TextBox ID="txtCaptcha" MaxLength="5" class="form-control mt-1" runat="server" autocomplete="off" placeholder="Enter code..."></asp:TextBox>
                                             </div>

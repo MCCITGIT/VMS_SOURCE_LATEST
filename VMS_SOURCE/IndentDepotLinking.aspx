@@ -110,7 +110,7 @@
                     <table class="table table-sm table-hover upgradDataGrid">
                         <thead>
                             <tr class="headerGrid">
-                                <th>Depot</th>
+                                <th>Invoicing Depot</th>
                                 <th>Added by</th>
 <%--                                <th style="width: 110px;">Times allowed</th>--%>
                                 <th style="width: 150px;" title="How many Despatch Challans this depot can make with this indent">No. of challans allowed</th>

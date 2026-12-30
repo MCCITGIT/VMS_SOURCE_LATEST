@@ -134,6 +134,45 @@ Partial Class UnitDespatchPlanAddUpdateVr1
         End Try
     End Function
 
+    'Modified-by MUKESH BHAGAT on 30-12-2026 : freight read from the bill by the server - the PDF uploaded now or, while editing
+    'without a new file, the copy stored with the challan. The stored file's location comes from the database, not from the
+    'page's hidden fields. Nothing = could not be read, 0 = no freight on the bill.
+    Private Const ServerFreightReadTimeoutMs As Integer = 100000
+
+    Private Function ReadFreightFromBill() As Decimal?
+        Try
+            If Not SupportOverrideClass.GetBool(SupportOverrideClass.OCR_VALIDATION_ENABLED, True) Then Return Nothing
+
+            Dim bytes As Byte() = Nothing
+            Dim name As String = String.Empty
+            If submitHadInvoice Then
+                name = Path.GetFileName(sch_fld1.FileName)
+                sch_fld1.PostedFile.InputStream.Position = 0
+                Using ms As New MemoryStream()
+                    sch_fld1.PostedFile.InputStream.CopyTo(ms)
+                    bytes = ms.ToArray()
+                End Using
+                sch_fld1.PostedFile.InputStream.Position = 0          'the same file is saved further down
+            Else
+                Dim n As Long
+                If Not Long.TryParse(hdnChallanno.Value.Trim(), n) Then Return Nothing
+                Dim docDS As DataSet = New UnitDespatchClassVr1().GetChallanTypedDocument(n, userInfo.userBranchEntity, "CHALLAN_DOC")
+                If docDS Is Nothing OrElse docDS.Tables.Count = 0 OrElse docDS.Tables(0).Rows.Count = 0 Then Return Nothing
+                name = Convert.ToString(docDS.Tables(0).Rows(0)("doc_org_filename"))
+                Dim fullPath As String = ConfigurationManager.AppSettings.Get("UPLOAD_DOCS_FOLDER_ABS_PATH") & userInfo.userCompanyEntity & "\Challan_Docs\" &
+                                         Convert.ToString(docDS.Tables(0).Rows(0)("doc_doc_path")) & "\" & name
+                If Not File.Exists(fullPath) Then Return Nothing
+                bytes = File.ReadAllBytes(fullPath)
+            End If
+
+            Server.ScriptTimeout = 300            'a scanned bill can take over a minute; the default request limit is 110 seconds
+            Return InvoiceOcrExtractHandler.ReadFreight(bytes, name, ServerFreightReadTimeoutMs)
+        Catch ex As Exception
+            ErrorLog.Write(ex, "UnitDespatchPlanAddUpdateVr1.ReadFreightFromBill")
+            Return Nothing
+        End Try
+    End Function
+
     'Shared message for an unexpected error while saving. The technical detail is added only when the site runs with
     'compilation debug="true"; production shows the generic text.
     Private Function SaveFailureText(ByVal ex As Exception) As String
@@ -462,6 +501,8 @@ Partial Class UnitDespatchPlanAddUpdateVr1
                ocrFreight > 0 Then
                 freightIncGst = ocrFreight + (ocrFreight * maxGst / 100)
                 TotalRate = TotalRate + freightIncGst
+            Else
+                ocrFreight = 0
             End If
 
             Dim FinalInvoiceValue As Decimal = 0
@@ -527,11 +568,30 @@ Partial Class UnitDespatchPlanAddUpdateVr1
             Dim isTemporaryV02Exception As Boolean =
                 SupportOverrideClass.IsActive(SupportOverrideClass.DESPATCH_INVOICE_LIMIT_BYPASS, userInfo.userBranchEntity)
 
+            'Modified-by MUKESH BHAGAT on 30-12-2026 : no freight came from the browser (OCR timed out / failed, or an edit without
+            'choosing the PDF again) and the invoice looks too high. A missing freight used to count as 0, which blocked correct
+            'invoices. The server now reads the bill itself and checks again before rejecting.
+            Dim freightUnreadNote As String = String.Empty
+            If Result <= lowerBound AndAlso Not isTemporaryV02Exception AndAlso freightIncGst = 0 Then
+                Dim billFreight As Decimal? = ReadFreightFromBill()
+                If Not billFreight.HasValue Then
+                    freightUnreadNote = "The freight could not be read from the invoice, so it is not included in the check below. " &
+                        "If the invoice has freight, please choose the invoice PDF again and click " & btnSubmit.Text & " once.\n\n"
+                ElseIf billFreight.Value > 0 Then
+                    ocrFreight = billFreight.Value
+                    freightIncGst = ocrFreight + (ocrFreight * maxGst / 100)
+                    TotalRate = TotalRate + freightIncGst
+                    Result = TotalRate - FinalInvoiceValue
+                Else
+                    freightUnreadNote = "No freight was found on the invoice.\n\n"
+                End If
+            End If
+
             If Result <= lowerBound AndAlso Not isTemporaryV02Exception Then
                 'Modified-by MUKESH BHAGAT on 17-09-2026 : say when freight was included, so the user
                 'can see why the grid footer total and this figure differ.
                 Dim freightNote As String = If(freightIncGst > 0, " (incl. freight " & ocrFreight.ToString("N2") & " + GST " & maxGst.ToString("N2") & "% = " & freightIncGst.ToString("N2") & ")", "")
-                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('Final Invoice Value of " & FinalInvoiceValue.ToString("N2") & " is higher than the Total Rate (Incl. GST) of " & TotalRate.ToString("N2") & freightNote & " (difference " & Result.ToString("N2") & "). The invoice cannot exceed the PO-rate total by " & Math.Abs(lowerBound).ToString("N2") & " or more.');", True)
+                ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "alert", "alert('" & freightUnreadNote & "Final Invoice Value of " & FinalInvoiceValue.ToString("N2") & " is higher than the Total Rate (Incl. GST) of " & TotalRate.ToString("N2") & freightNote & " (difference " & Result.ToString("N2") & "). The invoice cannot exceed the PO-rate total by " & Math.Abs(lowerBound).ToString("N2") & " or more.');", True)
                 txtFinalInvoiceValue.Focus()
                 ScriptManager.RegisterStartupScript(Me, Page.GetType, "Script", "GridSummation();", True)
                 Exit Sub
