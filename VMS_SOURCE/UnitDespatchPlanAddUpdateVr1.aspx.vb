@@ -41,6 +41,9 @@ Partial Class UnitDespatchPlanAddUpdateVr1
     'saveOk is True only after the transaction was really committed. Before this the page redirected to the challan
     'list after every submit, even when the insert had been rolled back, so a failed save looked like a successful one.
     Private saveOk As Boolean = False
+    'Modified-by MUKESH BHAGAT on 30-12-2026 : for the message the challan list shows after a save (see SetSavedMessage).
+    Private savedChallanNo As String = String.Empty
+    Private ewayUploadFailed As Boolean = False
     Private saveErrorMsg As String = String.Empty
 
     'Modified-by MUKESH BHAGAT on 12-11-2026 : the "This Despatch" box is filled by the system (pending load) and a
@@ -662,7 +665,8 @@ Partial Class UnitDespatchPlanAddUpdateVr1
             If Not (ddlSite.SelectedValue = String.Empty Or ddlPONo.SelectedValue = String.Empty Or txtTransporter.Text = String.Empty Or txtTruckNo.Text = String.Empty) Then
 
                 If ChkCount > 0 Then
-                    If Not btnSubmit.Text = Constant.GeneralMessages.btnUpdate Then
+                    Dim isUpdate As Boolean = (btnSubmit.Text = Constant.GeneralMessages.btnUpdate)
+                    If Not isUpdate Then
 
                         InsertDespatch()
                     Else
@@ -671,6 +675,7 @@ Partial Class UnitDespatchPlanAddUpdateVr1
                     'Modified-by MUKESH BHAGAT on 12-11-2026 : go to the list only when the challan was really saved. A rolled
                     'back or failed save now stays on this page with the reason, instead of redirecting as if it had worked.
                     If saveOk Then
+                        SetSavedMessage(isUpdate)
                         Response.Redirect("UnitDespatchPlanListVr1.aspx")
                     Else
                         Dim failMsg As String = If(String.IsNullOrEmpty(saveErrorMsg), "The challan was NOT saved. Please check the entries and click Submit again.", saveErrorMsg)
@@ -1200,6 +1205,7 @@ Partial Class UnitDespatchPlanAddUpdateVr1
                 'Modified-by MUKESH BHAGAT on 26-08-2026 : moved after the commit - the E-Way bill
                 'is optional and must never be able to roll back a challan that is already saved.
                 Try
+                    savedChallanNo = GetChallanId.ToString()
                     SaveEwayBillDocument(GetChallanId)
                 Catch exEway As System.Threading.ThreadAbortException
                     Throw
@@ -1580,6 +1586,7 @@ Partial Class UnitDespatchPlanAddUpdateVr1
             '(or replaced) while editing an existing challan. Runs on its own connection
             'after the commit, so it cannot affect the challan update either way.
             Try
+                savedChallanNo = hdnChallanno.Value
                 SaveEwayBillDocument(Convert.ToInt64(hdnChallanno.Value))
             Catch exEway As System.Threading.ThreadAbortException
                 Throw
@@ -1833,6 +1840,17 @@ System.Web.Services.WebMethod()>
     Private Const EwayDocType As String = "EWAY_DOC"
     Private Const EwayDocSrlNo As Integer = 2
 
+    'Modified-by MUKESH BHAGAT on 30-12-2026 : the page goes to the challan list after a save, so the result is passed in the
+    'session and the list shows it once as a pop-up. Before this the user got no message at all.
+    Private Sub SetSavedMessage(ByVal isUpdate As Boolean)
+        Dim done As String = If(isUpdate, "updated", "saved")
+        If ewayUploadFailed Then
+            Session("ChallanSaveWarning") = "Challan No. " & savedChallanNo & " " & done & ", but the e-way bill was not uploaded. Please open the challan and upload it again."
+        Else
+            Session("ChallanSaveMessage") = "Challan No. " & savedChallanNo & " " & done & " successfully."
+        End If
+    End Sub
+
     Private Sub SaveEwayBillDocument(ByVal ChallanNo As Int64)
         Try
             If sch_fld_eway.PostedFile Is Nothing OrElse sch_fld_eway.PostedFile.ContentLength <= 0 Then
@@ -1868,6 +1886,8 @@ System.Web.Services.WebMethod()>
             lblEwayDocName.Visible = True
             lnkDownloadEway.Visible = True
         Catch ex As Exception
+            ewayUploadFailed = True
+            ErrorLog.Write(ex, "UnitDespatchPlanAddUpdateVr1.SaveEwayBillDocument")
             lblErrorMessage.Text = "Challan saved, but the E-Way bill document could not be stored."
             lblErrorMessage.ForeColor = Drawing.Color.Red
         End Try

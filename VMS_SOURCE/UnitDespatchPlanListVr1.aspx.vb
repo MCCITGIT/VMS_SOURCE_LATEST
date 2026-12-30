@@ -26,6 +26,22 @@ Partial Class UnitDespatchPlanListVr1
             PageSizeDropdown()
             BindGrid()
             txtChallanNo.Attributes.Add("onkeypress", "KeyPressNumeric();")
+            ShowChallanSaveResult()
+        End If
+    End Sub
+
+    'Modified-by MUKESH BHAGAT on 30-12-2026 : shows, once, the result the challan page left after a save or an update.
+    Private Sub ShowChallanSaveResult()
+        Dim okMessage As String = Convert.ToString(Session("ChallanSaveMessage"))
+        Dim warnMessage As String = Convert.ToString(Session("ChallanSaveWarning"))
+        Session.Remove("ChallanSaveMessage")
+        Session.Remove("ChallanSaveWarning")
+        If warnMessage <> String.Empty Then
+            RmActionPopup.ShowError(Me.Page, warnMessage)
+            'the pop-up titles every non-success message "Validation"; here the challan itself was saved
+            ScriptManager.RegisterStartupScript(Me.Page, Me.GetType(), "challanWarnTitle", "var t=document.getElementById('rmStatusConfirmTitle'); if(t){t.textContent='Please note';}", True)
+        ElseIf okMessage <> String.Empty Then
+            RmActionPopup.ShowSuccess(Me.Page, okMessage)
         End If
     End Sub
 #End Region

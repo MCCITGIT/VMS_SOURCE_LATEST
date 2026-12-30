@@ -4,6 +4,8 @@
 <%--<asp:Content ID="Content1" ContentPlaceHolderID="Head1" runat="Server">
 </asp:Content>--%>
 <asp:Content ID="Content2" ContentPlaceHolderID="ContentPlaceHolder1" runat="Server">
+    <%-- Modified-by MUKESH BHAGAT on 30-12-2026 : the save result pop-up (RmActionPopup) needs rmShowResult from this script --%>
+    <script type="text/javascript" src="Scripts/rm-status-confirm.js?v=<%= DateTime.Now.Ticks %>"></script>
 
 
     <script type="text/javascript">
