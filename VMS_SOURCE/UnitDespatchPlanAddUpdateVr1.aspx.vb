@@ -41,6 +41,9 @@ Partial Class UnitDespatchPlanAddUpdateVr1
     'saveOk is True only after the transaction was really committed. Before this the page redirected to the challan
     'list after every submit, even when the insert had been rolled back, so a failed save looked like a successful one.
     Private saveOk As Boolean = False
+    'Modified-by MUKESH BHAGAT on 30-12-2026 : for the message the challan list shows after a save (see SetSavedMessage).
+    Private savedChallanNo As String = String.Empty
+    Private ewayUploadFailed As Boolean = False
     Private saveErrorMsg As String = String.Empty
 
     'Modified-by MUKESH BHAGAT on 12-11-2026 : the "This Despatch" box is filled by the system (pending load) and a
@@ -260,7 +263,9 @@ Partial Class UnitDespatchPlanAddUpdateVr1
                 hdnindentyn.Value = False
                 ddlIndent.Enabled = False
                 ddlIndent.ClearSelection()
-                ClearIndentDetails()
+                'Modified-by MUKESH BHAGAT on 30-12-2026 : new challan only. While editing this runs after the saved challan has
+                'been filled in, so it wiped the saved transporter and truck no for every unit that has no indents.
+                If IsNewChallan() Then ClearIndentDetails()
             End If
 
         Catch ex As Exception
@@ -660,7 +665,8 @@ Partial Class UnitDespatchPlanAddUpdateVr1
             If Not (ddlSite.SelectedValue = String.Empty Or ddlPONo.SelectedValue = String.Empty Or txtTransporter.Text = String.Empty Or txtTruckNo.Text = String.Empty) Then
 
                 If ChkCount > 0 Then
-                    If Not btnSubmit.Text = Constant.GeneralMessages.btnUpdate Then
+                    Dim isUpdate As Boolean = (btnSubmit.Text = Constant.GeneralMessages.btnUpdate)
+                    If Not isUpdate Then
 
                         InsertDespatch()
                     Else
@@ -669,6 +675,7 @@ Partial Class UnitDespatchPlanAddUpdateVr1
                     'Modified-by MUKESH BHAGAT on 12-11-2026 : go to the list only when the challan was really saved. A rolled
                     'back or failed save now stays on this page with the reason, instead of redirecting as if it had worked.
                     If saveOk Then
+                        SetSavedMessage(isUpdate)
                         Response.Redirect("UnitDespatchPlanListVr1.aspx")
                     Else
                         Dim failMsg As String = If(String.IsNullOrEmpty(saveErrorMsg), "The challan was NOT saved. Please check the entries and click Submit again.", saveErrorMsg)
@@ -914,15 +921,19 @@ Partial Class UnitDespatchPlanAddUpdateVr1
     End Sub
     'Modified-by MUKESH BHAGAT on 20-08-2026 : formats a DB datetime value for an HTML5 date input (yyyy-MM-dd);
     'returns empty for NULL / SqlDateTime.MinValue (1753-01-01) so the input shows blank instead of a junk date
-    Private Function ToHtml5Date(ByVal value As Object) As String
-        If value Is Nothing OrElse IsDBNull(value) OrElse Not IsDate(value) Then
+    'Modified-by MUKESH BHAGAT on 30-12-2026 : was ToHtml5Date. The procedure returns the date as dd/MM/yyyy text, which IsDate /
+    'Convert.ToDateTime read with the server's culture: on a US-English server 22/12/2026 came out blank and 05/12/2026 became
+    '12 May, and the next Update saved that. The text is now always read as day/month/year and shown as dd/MM/yyyy.
+    Private Function ToUiDate(ByVal value As Object) As String
+        If value Is Nothing OrElse IsDBNull(value) Then Return String.Empty
+        Dim dt As DateTime
+        If TypeOf value Is DateTime Then
+            dt = CType(value, DateTime)
+        ElseIf Not ParseUiDate(Convert.ToString(value), dt) Then
             Return String.Empty
         End If
-        Dim dt As DateTime = Convert.ToDateTime(value)
-        If dt.Year <= 1753 Then
-            Return String.Empty
-        End If
-        Return dt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+        If dt.Year <= 1753 Then Return String.Empty
+        Return dt.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)
     End Function
 
     Public Function FormatDate(ByVal stringdate As String) As SqlDateTime
@@ -1107,106 +1118,107 @@ Partial Class UnitDespatchPlanAddUpdateVr1
         sqlTrans = sqlConn.BeginTransaction()
         Try
 
-        Dim strLocationCode As String = String.Empty
+            Dim strLocationCode As String = String.Empty
 
 
-        For Each lstitm As ListItem In chkbxListLocation.Items
-            If lstitm.Selected Then
-                If strLocationCode.Length = 0 Then
-                    strLocationCode = lstitm.Value
-                Else
-                    strLocationCode = lstitm.Value & "," & strLocationCode
+            For Each lstitm As ListItem In chkbxListLocation.Items
+                If lstitm.Selected Then
+                    If strLocationCode.Length = 0 Then
+                        strLocationCode = lstitm.Value
+                    Else
+                        strLocationCode = lstitm.Value & "," & strLocationCode
+                    End If
                 End If
-            End If
-        Next
+            Next
 
-        'Dim cenvatDtt As DateTime = DateTime.ParseExact(txtCenvatDt.Text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+            'Dim cenvatDtt As DateTime = DateTime.ParseExact(txtCenvatDt.Text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
 
-        'Dim cenvatDt As String = cenvatDtt.ToString("dd/MM/yyyy")
+            'Dim cenvatDt As String = cenvatDtt.ToString("dd/MM/yyyy")
 
-        'Dim challanDtt As DateTime = DateTime.ParseExact(txtChallanDt.Text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+            'Dim challanDtt As DateTime = DateTime.ParseExact(txtChallanDt.Text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
 
-        'Dim challanDt As String = challanDtt.ToString("dd/MM/yyyy")
+            'Dim challanDt As String = challanDtt.ToString("dd/MM/yyyy")
 
-        'Dim ewayDtt As DateTime = DateTime.ParseExact(txtEwayBillDate.Text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+            'Dim ewayDtt As DateTime = DateTime.ParseExact(txtEwayBillDate.Text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
 
-        'Dim ewayDt As String = ewayDtt.ToString("dd/MM/yyyy")
+            'Dim ewayDt As String = ewayDtt.ToString("dd/MM/yyyy")
 
-        'Dim validToDtt As DateTime = DateTime.ParseExact(txtValidUpto.Text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+            'Dim validToDtt As DateTime = DateTime.ParseExact(txtValidUpto.Text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
 
-        'Dim validToDt As String = validToDtt.ToString("dd/MM/yyyy")
+            'Dim validToDt As String = validToDtt.ToString("dd/MM/yyyy")
 
-        hdrEntity.DespUnit = userInfo.userBranchEntity
-        'hdrEntity.DespDepot = ddlLocation.SelectedValue
-        hdrEntity.DespDepot = strLocationCode
-        hdrEntity.ChallanFinYear = Trim(lblYear.Text)
-        hdrEntity.ChallanDate = FormatDate(txtChallanDt.Text)
-        hdrEntity.TotalLtr = TotalLtr()
-        hdrEntity.TotalKg = TotalKg()
-        hdrEntity.TransporterName = txtTransporter.Text.Trim
-        hdrEntity.TruckNo = txtTruckNo.Text.Trim
-        hdrEntity.ExciseGpNo = txtCenvatNo.Text.Trim
-        hdrEntity.ExciseGpDt = FormatDate(txtCenvatDt.Text)
-        hdrEntity.CreatedUser = userInfo.userIDEntity
-        hdrEntity.ActiveStatus = Constant.Common.ActiveStatus
-        hdrEntity.ProcessMonth = lblmonth.Text
-        hdrEntity.RoadPermitNo = txtRoadPermitNo.Text.Trim
-        hdrEntity.po_no = ddlPONo.SelectedValue
-        hdrEntity.site_name = Convert.ToString(ddlSite.SelectedItem)
-        hdrEntity.delivery_depot = ddlDeliveryDepot.SelectedValue
-        hdrEntity.InvoiceValue = Val(txtFinalInvoiceValue.Text)
+            hdrEntity.DespUnit = userInfo.userBranchEntity
+            'hdrEntity.DespDepot = ddlLocation.SelectedValue
+            hdrEntity.DespDepot = strLocationCode
+            hdrEntity.ChallanFinYear = Trim(lblYear.Text)
+            hdrEntity.ChallanDate = FormatDate(txtChallanDt.Text)
+            hdrEntity.TotalLtr = TotalLtr()
+            hdrEntity.TotalKg = TotalKg()
+            hdrEntity.TransporterName = txtTransporter.Text.Trim
+            hdrEntity.TruckNo = txtTruckNo.Text.Trim
+            hdrEntity.ExciseGpNo = txtCenvatNo.Text.Trim
+            hdrEntity.ExciseGpDt = FormatDate(txtCenvatDt.Text)
+            hdrEntity.CreatedUser = userInfo.userIDEntity
+            hdrEntity.ActiveStatus = Constant.Common.ActiveStatus
+            hdrEntity.ProcessMonth = lblmonth.Text
+            hdrEntity.RoadPermitNo = txtRoadPermitNo.Text.Trim
+            hdrEntity.po_no = ddlPONo.SelectedValue
+            hdrEntity.site_name = Convert.ToString(ddlSite.SelectedItem)
+            hdrEntity.delivery_depot = ddlDeliveryDepot.SelectedValue
+            hdrEntity.InvoiceValue = Val(txtFinalInvoiceValue.Text)
 
-        hdrEntity.EWayBillNo = txtEwayBillNo.Text.Trim
-        hdrEntity.EwayBillDt = IIf(txtEwayBillDate.Text <> String.Empty, FormatDate(txtEwayBillDate.Text), SqlDateTime.MinValue)
-        hdrEntity.ValidUptoDt = IIf(txtValidUpto.Text <> String.Empty, FormatDate(txtValidUpto.Text), SqlDateTime.MinValue)
+            hdrEntity.EWayBillNo = txtEwayBillNo.Text.Trim
+            hdrEntity.EwayBillDt = IIf(txtEwayBillDate.Text <> String.Empty, FormatDate(txtEwayBillDate.Text), SqlDateTime.MinValue)
+            hdrEntity.ValidUptoDt = IIf(txtValidUpto.Text <> String.Empty, FormatDate(txtValidUpto.Text), SqlDateTime.MinValue)
 
-        'Modified-by MUKESH BHAGAT on 20-08-2026 : restored Indent feature from old UAT source
-        'hdrEntity.ThirdPartyIndentYn = If(chkIndentAvailable.Checked, "Y", "N")
-        hdrEntity.ThirdPartyIndent = ddlIndent.SelectedValue
+            'Modified-by MUKESH BHAGAT on 20-08-2026 : restored Indent feature from old UAT source
+            'hdrEntity.ThirdPartyIndentYn = If(chkIndentAvailable.Checked, "Y", "N")
+            hdrEntity.ThirdPartyIndent = ddlIndent.SelectedValue
 
-        If String.IsNullOrEmpty(ddlSite.SelectedValue) Then
-            lblErrorMessage.Text = "Please select site name."
-            Exit Sub
-        End If
-        hdrEntity.SiteId = ddlSite.SelectedValue
-        If Not String.IsNullOrEmpty(hdnTranspoterId.Value) Then
-            hdrEntity.TranspoterId = Convert.ToInt32(hdnTranspoterId.Value)
-        End If
-
-        GetChallanId = DespatchObj.InsertDespHeader_Vr1(sqlConn, sqlTrans, hdrEntity)
-        'GetChallanId = 45169
-        InsertDocument(GetChallanId, userInfo.userIDEntity, userInfo.userBranchEntity, sqlConn, sqlTrans)
-        If (GetChallanId > 0) Then
-            InsertDetail(GetChallanId, sqlConn, sqlTrans)
-            'InsertDetail rolls the transaction back itself on some failures ("Line num should not be blank"); a
-            'completed transaction has no Connection, and Commit() on it used to throw.
-            If sqlTrans.Connection Is Nothing Then
-                If String.IsNullOrEmpty(saveErrorMsg) Then saveErrorMsg = "The challan lines could not be saved. Nothing has been saved."
+            If String.IsNullOrEmpty(ddlSite.SelectedValue) Then
+                lblErrorMessage.Text = "Please select site name."
                 Exit Sub
             End If
-            sqlTrans.Commit()
-            committed = True
-            saveOk = True
-            If sqlConn IsNot Nothing Then
-                sqlConn.Close()
+            hdrEntity.SiteId = ddlSite.SelectedValue
+            If Not String.IsNullOrEmpty(hdnTranspoterId.Value) Then
+                hdrEntity.TranspoterId = Convert.ToInt32(hdnTranspoterId.Value)
             End If
-            'Modified-by MUKESH BHAGAT on 24-08-2026 : optional E-Way bill document
-            'Modified-by MUKESH BHAGAT on 26-08-2026 : moved after the commit - the E-Way bill
-            'is optional and must never be able to roll back a challan that is already saved.
-            Try
-                SaveEwayBillDocument(GetChallanId)
-            Catch exEway As System.Threading.ThreadAbortException
-                Throw
-            Catch exEway As Exception
-                'challan is already committed; the optional e-way bill file must not turn this into a failed save
-            End Try
-        Else
-            sqlTrans.Rollback()
-            If sqlConn IsNot Nothing Then
-                sqlConn.Close()
+
+            GetChallanId = DespatchObj.InsertDespHeader_Vr1(sqlConn, sqlTrans, hdrEntity)
+            'GetChallanId = 45169
+            InsertDocument(GetChallanId, userInfo.userIDEntity, userInfo.userBranchEntity, sqlConn, sqlTrans)
+            If (GetChallanId > 0) Then
+                InsertDetail(GetChallanId, sqlConn, sqlTrans)
+                'InsertDetail rolls the transaction back itself on some failures ("Line num should not be blank"); a
+                'completed transaction has no Connection, and Commit() on it used to throw.
+                If sqlTrans.Connection Is Nothing Then
+                    If String.IsNullOrEmpty(saveErrorMsg) Then saveErrorMsg = "The challan lines could not be saved. Nothing has been saved."
+                    Exit Sub
+                End If
+                sqlTrans.Commit()
+                committed = True
+                saveOk = True
+                If sqlConn IsNot Nothing Then
+                    sqlConn.Close()
+                End If
+                'Modified-by MUKESH BHAGAT on 24-08-2026 : optional E-Way bill document
+                'Modified-by MUKESH BHAGAT on 26-08-2026 : moved after the commit - the E-Way bill
+                'is optional and must never be able to roll back a challan that is already saved.
+                Try
+                    savedChallanNo = GetChallanId.ToString()
+                    SaveEwayBillDocument(GetChallanId)
+                Catch exEway As System.Threading.ThreadAbortException
+                    Throw
+                Catch exEway As Exception
+                    'challan is already committed; the optional e-way bill file must not turn this into a failed save
+                End Try
+            Else
+                sqlTrans.Rollback()
+                If sqlConn IsNot Nothing Then
+                    sqlConn.Close()
+                End If
+                saveErrorMsg = "The challan could not be saved (no challan number was generated). Nothing has been saved."
             End If
-            saveErrorMsg = "The challan could not be saved (no challan number was generated). Nothing has been saved."
-        End If
         Catch tae As System.Threading.ThreadAbortException
             Throw
         Catch ex As Exception
@@ -1370,7 +1382,11 @@ Partial Class UnitDespatchPlanAddUpdateVr1
             txtChallanDt.Text = DespatchDS.Tables(0).Rows(0)("desph_challan_date").ToString
             txtTransporter.Text = DespatchDS.Tables(0).Rows(0)("desph_transporter_name").ToString
             txtFinalInvoiceValue.Text = DespatchDS.Tables(0).Rows(0)("desph_invoice_value").ToString
-            hdnTranspoterId.Value = Convert.ToString(DespatchDS.Tables(0).Rows(0)("desph_transport_id"))
+            'Modified-by MUKESH BHAGAT on 30-12-2026 : the procedure returns 0 when no approved transporter was chosen; 0 was
+            'taken as an id, so the "Berger Approved Transporter" box was ticked on every edit.
+            Dim savedTransporterId As Integer = 0
+            Integer.TryParse(Convert.ToString(DespatchDS.Tables(0).Rows(0)("desph_transport_id")), savedTransporterId)
+            hdnTranspoterId.Value = If(savedTransporterId > 0, savedTransporterId.ToString(), String.Empty)
             txtTranspoterName.Enabled = False
             btnResetdealerDetails.Enabled = False
             txtTransporter.Enabled = True
@@ -1418,8 +1434,9 @@ Partial Class UnitDespatchPlanAddUpdateVr1
             txtEwayBillNo.Text = DespatchDS.Tables(0).Rows(0)("desph_eway_bill_no").ToString
             'Modified-by MUKESH BHAGAT on 20-08-2026 : these are HTML5 date inputs - they only display a value
             'formatted yyyy-MM-dd. The raw .ToString left them blank in edit mode, so re-saving wiped the dates.
-            txtEwayBillDate.Text = ToHtml5Date(DespatchDS.Tables(0).Rows(0)("desph_eway_bill_dt"))
-            txtValidUpto.Text = ToHtml5Date(DespatchDS.Tables(0).Rows(0)("desph_valid_upto_dt"))
+            'Modified-by MUKESH BHAGAT on 30-12-2026 : the boxes are dd/MM/yyyy text boxes now (see ToUiDate)
+            txtEwayBillDate.Text = ToUiDate(DespatchDS.Tables(0).Rows(0)("desph_eway_bill_dt"))
+            txtValidUpto.Text = ToUiDate(DespatchDS.Tables(0).Rows(0)("desph_valid_upto_dt"))
             'Modified-by MUKESH BHAGAT on 26-08-2026 : show the E-Way bill download link
             'when a document has already been attached to this challan.
             PopulateEwayDocument(challanNo)
@@ -1569,6 +1586,7 @@ Partial Class UnitDespatchPlanAddUpdateVr1
             '(or replaced) while editing an existing challan. Runs on its own connection
             'after the commit, so it cannot affect the challan update either way.
             Try
+                savedChallanNo = hdnChallanno.Value
                 SaveEwayBillDocument(Convert.ToInt64(hdnChallanno.Value))
             Catch exEway As System.Threading.ThreadAbortException
                 Throw
@@ -1822,6 +1840,17 @@ System.Web.Services.WebMethod()>
     Private Const EwayDocType As String = "EWAY_DOC"
     Private Const EwayDocSrlNo As Integer = 2
 
+    'Modified-by MUKESH BHAGAT on 30-12-2026 : the page goes to the challan list after a save, so the result is passed in the
+    'session and the list shows it once as a pop-up. Before this the user got no message at all.
+    Private Sub SetSavedMessage(ByVal isUpdate As Boolean)
+        Dim done As String = If(isUpdate, "updated", "saved")
+        If ewayUploadFailed Then
+            Session("ChallanSaveWarning") = "Challan No. " & savedChallanNo & " " & done & ", but the e-way bill was not uploaded. Please open the challan and upload it again."
+        Else
+            Session("ChallanSaveMessage") = "Challan No. " & savedChallanNo & " " & done & " successfully."
+        End If
+    End Sub
+
     Private Sub SaveEwayBillDocument(ByVal ChallanNo As Int64)
         Try
             If sch_fld_eway.PostedFile Is Nothing OrElse sch_fld_eway.PostedFile.ContentLength <= 0 Then
@@ -1857,6 +1886,8 @@ System.Web.Services.WebMethod()>
             lblEwayDocName.Visible = True
             lnkDownloadEway.Visible = True
         Catch ex As Exception
+            ewayUploadFailed = True
+            ErrorLog.Write(ex, "UnitDespatchPlanAddUpdateVr1.SaveEwayBillDocument")
             lblErrorMessage.Text = "Challan saved, but the E-Way bill document could not be stored."
             lblErrorMessage.ForeColor = Drawing.Color.Red
         End Try
